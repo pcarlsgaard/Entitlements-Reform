@@ -41,12 +41,26 @@ export const sources: readonly SourceRecord[] = [
     notes: 'The $202.90/month Medicare Part B member premium is used solely as the default universal Advantage for All household contribution. It does not approximate the full gross Medicare Advantage capitated plan payment. The policy extends the same flat contribution to children from birth, indexed by CPI.',
   },
   {
+    id: 'kff-aca-silver-benchmark-price-growth', kind: 'empirical input',
+    agency: 'KFF', datasetOrReport: 'Marketplace Average Monthly Benchmark Premiums',
+    publicationDate: '2026', relevantTable: 'U.S. 2024 and 2026 benchmark Silver premiums',
+    url: 'https://www.kff.org/affordable-care-act/state-indicator/marketplace-average-benchmark-premiums/',
+    notes: 'Multiplying the Census HIPM Silver average by $625 / $477 updates its opening level to 2026. The KFF ratio is for age 40. The simulator retains the existing HIPM age mix and scales from 70% to selected AV.',
+  },
+  {
+    id: 'cms-gross-medicare-premium-proxy', kind: 'empirical input',
+    agency: 'CMS Office of the Actuary', datasetOrReport: 'National Health Expenditure Projections, 2025–34',
+    publicationDate: '2026-06', relevantTable: 'Exhibit 3, 2026 Medicare spending per enrollee',
+    url: 'https://www.healthaffairs.org/doi/full/10.1377/hlthaff.2026.00642',
+    notes: 'Projected gross Medicare expenditure of $18,983 per enrollee serves as the 90%-AV senior benchmark proxy. It includes Medicare enrollees below age 65, and the projection is not a universal-plan bid.',
+  },
+  {
     id: 'universal-advantage-premium-scenario-2026', kind: 'modeling assumption',
     agency: 'Entitlements Reform simulator (illustrative scenario)',
     datasetOrReport: 'Advantage for All benchmark and financing sensitivity',
     publicationDate: '2026-11-22', relevantTable: 'hypothetical average standardized bid and second-lowest reference',
     url: 'https://www.cms.gov/data-research/statistics-trends-and-reports/national-health-expenditure-data/projected',
-    notes: 'Under-65 2026 gross reference bids are built from the existing weighted Census HIPM 2024 ESI/nongroup second-lowest Silver prices, projected using the shared benchmark scale and CPI, adjusted from 70% Silver AV to an editable 90% default standardized benefit, and given an editable real trend. Over-65 reference cost uses the existing CBO/2026 Medicare Trustees calibrated scheduled-current-law net federal Medicare per enrollee, plus $202.90/month of beneficiary Part B financing as a gross-up, then applies a shared gross-bid multiplier. The 0.96 second-lowest/average bidding factor and $70 billion rural supplement are UNVERIFIED exploratory assumptions, not measured universal bidding effects. The Medicare gross-up excludes some patient and supplemental payments; the HIPM under-65 population risk mix differs from the actual full U.S. population. Risk adjustment/reinsurance are assumed internal to all-in insurer bids, not an additional fiscal line. Federal Medicare, CHIP and Marketplace coverage outlays are replaced. The default retains the estimated Medicaid wraparound; full replacement is selectable. State savings remain outside the federal ledger. Household premiums are matched only for ESI policyholders; universal prefunding reserves and state offsets are not modeled.',
+    notes: 'Under the legacy calibration, under-65 2026 gross reference bids are built from the existing weighted Census HIPM 2024 ESI/nongroup second-lowest Silver prices, projected using the shared benchmark scale and CPI, adjusted from 70% Silver AV to an editable 90% default standardized benefit, and given an editable real trend. Over-65 reference cost uses the existing CBO/2026 Medicare Trustees calibrated scheduled-current-law net federal Medicare per enrollee, plus $202.90/month of beneficiary Part B financing as a gross-up, then applies a shared gross-bid multiplier. The legacy 0.96 bid factor and $70 billion rural supplement are scenario assumptions. Updated pricing defaults to a 1.00 bid factor. The Medicare gross-up excludes some patient and supplemental payments; the HIPM under-65 population risk mix differs from the actual full U.S. population. Risk adjustment/reinsurance are assumed internal to all-in insurer bids, not an additional fiscal line. Federal Medicare, CHIP and Marketplace coverage outlays are replaced. The default retains the estimated Medicaid wraparound; full replacement is selectable. State savings remain outside the federal ledger. Household premiums are matched only for ESI policyholders; universal prefunding reserves and state offsets are not modeled.',
   },
 
   {

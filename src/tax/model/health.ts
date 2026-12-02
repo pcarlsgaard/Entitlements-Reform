@@ -18,6 +18,7 @@ export type UniversalBenchmark = 'average' | 'secondLowest';
 export interface HealthPolicySettings {
   pathway: HealthPathway;
   universalBenchmark: UniversalBenchmark;
+  universalPriceCalibration: 'acaMedicare2026' | 'legacy';
   /** Sensitivity multiplier on premium references derived from existing health cost engines. */
   universalBidMultiplier: number;
   /** Standardized all-age benefit AV sensitivity; under-65 HIPM Silver starts at 70% AV.
@@ -286,9 +287,10 @@ export function nonelderlySilverBenchmarkPerPerson2024(): {
 export const defaultHealthPolicySettings: HealthPolicySettings = {
   pathway: 'purchaseCredits',
   universalBenchmark: 'secondLowest',
+  universalPriceCalibration: 'acaMedicare2026',
   universalBidMultiplier: 1,
   universalTargetActuarialValue: 0.90,
-  universalSecondLowestBidFactor: 0.96,
+  universalSecondLowestBidFactor: 1,
   universalMemberPremiumMonthly2026: 202.90,
   universalBidRealGrowth: 0.018,
   universalMemberPremiumRealGrowth: 0,
