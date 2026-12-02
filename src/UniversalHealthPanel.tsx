@@ -54,6 +54,16 @@ export default function UniversalHealthPanel({settings, onChange, opening, retai
         <option value="full">Replace all federal Medicaid spending</option>
       </select>
     </label>
+    <label className="game-field"><span>Opening premium calibration</span>
+      <select value={settings.universalPriceCalibration} onChange={e => {
+        const legacy = e.target.value === 'legacy'
+        onChange({universalPriceCalibration: legacy ? 'legacy' : 'acaMedicare2026',
+          universalSecondLowestBidFactor: legacy ? 0.96 : 1})
+      }}>
+        <option value="acaMedicare2026">2026 ACA and gross Medicare prices</option>
+        <option value="legacy">Legacy HIPM and net Medicare prices</option>
+      </select>
+    </label>
     <label className="game-field"><span>Premium-support benchmark</span>
       <select value={settings.universalBenchmark} onChange={e => onChange({
         universalBenchmark: e.target.value as HealthPolicySettings['universalBenchmark'],
@@ -76,8 +86,8 @@ export default function UniversalHealthPanel({settings, onChange, opening, retai
         min={50} max={200} suffix="%" onChange={n => onChange({universalBidMultiplier:n/100})}/>
       <Numeric label="Second-lowest bid / average bid" value={settings.universalSecondLowestBidFactor*100}
         min={50} max={100} suffix="%" onChange={n => onChange({universalSecondLowestBidFactor:n/100})}/>
-      <Numeric label="HIPM 2024-to-2025 premium scaling" value={settings.benchmarkPremiumScale*100}
-        min={0} max={300} suffix="%" onChange={n => onChange({benchmarkPremiumScale:n/100})}/>
+      {settings.universalPriceCalibration === 'legacy' && <Numeric label="HIPM 2024-to-2025 premium scaling" value={settings.benchmarkPremiumScale*100}
+        min={0} max={300} suffix="%" onChange={n => onChange({benchmarkPremiumScale:n/100})}/>}
       <label className="game-field"><span>All-age cost-growth scenario</span>
         <select value={[.01,.018,.025,.03].includes(settings.universalBidRealGrowth)
           ? String(settings.universalBidRealGrowth) : 'custom'}
@@ -144,20 +154,12 @@ export default function UniversalHealthPanel({settings, onChange, opening, retai
       <div className="game-total"><dt>Additional federal healthcare spending net of replaced programs</dt>
         <dd>{billions(increment)}</dd></div>
     </dl>}
-    <small>2026 under-65 plan costs are computed from the app's Census HIPM
-      ESI and nongroup premium source and scaled from approximately 70% Silver AV
-      to the chosen benefit. The 2026 senior anchor uses CBO/Medicare Trustees
-      current-law net Medicare spending plus a Part B premium gross-up; its 90%-AV
-      normalization is an explicit sensitivity assumption, not a measured
-      traditional-Medicare actuarial value. Both anchors subsequently grow at the
-      selected single real per-enrollee rate plus CPI. Changes in the number of
-      younger and older enrollees still affect aggregate spending. Current-law
-      Medicare projections remain in the comparator only.
-      The 4% second-lowest bid advantage and rural support are model assumptions,
-      not observed savings. The default $202.90 member contribution is the 2026
-      standard Part B premium; by default it grows with CPI alone, but its separate
-      real growth control allows financing scenarios. It is paid to insurers,
-      not Treasury, and earns no investment return. The default retains estimated spending
+    <small>The updated calibration applies the 2024–2026 ACA Silver benchmark price change
+      to the Census age mix under 65 and uses CMS projected gross Medicare spending for ages
+      65 and up. The Medicare estimate includes some enrollees under 65 and serves as a
+      90%-AV pricing proxy. The updated default starts from the observed ACA benchmark
+      without an additional bid discount. Both age groups follow the selected per-enrollee
+      growth rate. Member contributions go directly to insurers. The default retains estimated spending
       for disability-based eligibility, separately identified long-term services and Medicare
       premium assistance. Managed care can contain additional long-term services that the
       source does not separate. State Medicaid savings are outside the federal ledger.

@@ -25,13 +25,32 @@ describe('Advantage for All alternative to health purchase credits', () => {
     expect(y.averageBidMonthly).toBeGreaterThan(0)
     expect(y.nonelderlyGrossAnnualPerPerson).toBeGreaterThan(y.sourceSilverAnnualPerPerson2024)
     expect(y.seniorGrossAnnualPerPerson).toBeGreaterThan(0)
-    expect(y.benchmarkMonthly).toBeCloseTo(y.averageBidMonthly * .96, 10)
+    expect(universal.health.universalPriceCalibration).toBe('acaMedicare2026')
+    expect(y.nonelderlyGrossAnnualPerPerson).toBeCloseTo(10776.21, 2)
+    expect(y.seniorGrossAnnualPerPerson).toBe(18983)
+    expect(y.benchmarkMonthly).toBeCloseTo(y.averageBidMonthly, 10)
     expect(y.memberPremiumMonthly).toBeCloseTo(202.90, 10)
     expect(y.grossBenchmarkBillions - y.memberContributionsBillions)
       .toBeCloseTo(y.publicBenchmarkBillions, 8)
     expect(y.federalOutlayBillions)
       .toBeCloseTo(y.publicBenchmarkBillions + y.ruralSupportBillions, 8)
     expect(y.populationMillions).toBeGreaterThan(300)
+  })
+
+  it('preserves older universal configurations on the legacy price calibration', () => {
+    const health = { ...universal.health, universalSecondLowestBidFactor: .96 } as Record<string, unknown>
+    delete health.universalPriceCalibration
+    const parsed = parseConfiguration(JSON.stringify({
+      format: 'entitlements-reform-configuration', version: 1, id: 'legacy-price',
+      name: 'Legacy price', savedAt: '2026-11-22T00:00:00.000Z',
+      scenario: { policy: { ...universal, health }, householdProfiles: exampleHouseholds,
+        householdYear: 2026, householdSelectedId: exampleHouseholds[0]!.id },
+    }))
+    const migrated = parsed.scenario.policy.health
+    expect(migrated.universalPriceCalibration).toBe('legacy')
+    expect(migrated.universalSecondLowestBidFactor).toBe(.96)
+    expect(universalHealthForYear(2026, base.assumptions, migrated)
+      .seniorGrossAnnualPerPerson).toBeCloseTo(15562.99, 2)
   })
 
   it('combines member premiums, public support and cost sharing without counting support twice', () => {
@@ -119,9 +138,10 @@ describe('Advantage for All alternative to health purchase credits', () => {
   })
 
   it('links benchmark choice and household premium to federal cost, not government receipts', () => {
-    const low = universalHealthForYear(2026, base.assumptions, universal.health)
+    const comparison = { ...universal.health, universalSecondLowestBidFactor: .96 }
+    const low = universalHealthForYear(2026, base.assumptions, comparison)
     const average = universalHealthForYear(2026, base.assumptions,
-      { ...universal.health, universalBenchmark: 'average' })
+      { ...comparison, universalBenchmark: 'average' })
     expect(average.benchmarkMonthly).toBeGreaterThan(low.benchmarkMonthly)
     expect(average.federalOutlayBillions).toBeGreaterThan(low.federalOutlayBillions)
     const cheaperSource = universalHealthForYear(2026, base.assumptions,
@@ -134,7 +154,7 @@ describe('Advantage for All alternative to health purchase credits', () => {
     expect(higherAV.seniorGrossAnnualPerPerson / low.seniorGrossAnnualPerPerson)
       .toBeCloseTo(.95 / .90, 8)
     const higherMember = universalHealthForYear(2026, base.assumptions,
-      { ...universal.health, universalMemberPremiumMonthly2026: 302.90 })
+      { ...comparison, universalMemberPremiumMonthly2026: 302.90 })
     expect(higherMember.grossBenchmarkBillions).toBeCloseTo(low.grossBenchmarkBillions, 8)
     expect(higherMember.memberContributionsBillions).toBeGreaterThan(low.memberContributionsBillions)
     expect(higherMember.federalOutlayBillions).toBeLessThan(low.federalOutlayBillions)

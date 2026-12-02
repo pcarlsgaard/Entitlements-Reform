@@ -86,8 +86,12 @@ export function parseConfiguration(json: string): SavedConfiguration {
     if (record(scenario.policy.health)) {
       // Existing saved configurations remain on the historical credit pathway.
       const health = scenario.policy.health
+      if (health.universalPriceCalibration === undefined && health.pathway === 'advantageForAll') {
+        health.universalPriceCalibration = 'legacy'
+        if (health.universalSecondLowestBidFactor === undefined) health.universalSecondLowestBidFactor = 0.96
+      }
       for (const key of [
-        'pathway', 'universalBenchmark', 'universalBidMultiplier', 'universalTargetActuarialValue',
+        'pathway', 'universalBenchmark', 'universalPriceCalibration', 'universalBidMultiplier', 'universalTargetActuarialValue',
         'universalSecondLowestBidFactor', 'universalMemberPremiumMonthly2026',
         'universalBidRealGrowth', 'universalMemberPremiumRealGrowth',
         'universalRuralSupportBillions2026', 'universalMedicaidOffset',
@@ -163,6 +167,7 @@ export function parseConfiguration(json: string): SavedConfiguration {
   oneOf(policy.tax.adultCreditEarningsBase, ['cash', 'compensation'], 'earnings base')
   oneOf(policy.health.pathway, ['purchaseCredits', 'advantageForAll'], 'health coverage pathway')
   oneOf(policy.health.universalMedicaidOffset, ['acuteOnly', 'full'], 'Medicaid spending offset')
+  oneOf(policy.health.universalPriceCalibration, ['acaMedicare2026', 'legacy'], 'universal price calibration')
   oneOf(policy.health.universalBenchmark, ['average', 'secondLowest'], 'universal benchmark')
   within(policy.health.universalBidMultiplier, 0.5, 2, 'gross plan bid multiplier')
   within(policy.health.universalTargetActuarialValue, 0.7, 1, 'standard plan actuarial value')
