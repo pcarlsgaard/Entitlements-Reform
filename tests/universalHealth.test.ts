@@ -154,7 +154,7 @@ describe('Advantage for All alternative to health purchase credits', () => {
     expect(higherAV.seniorGrossAnnualPerPerson / low.seniorGrossAnnualPerPerson)
       .toBeCloseTo(.95 / .90, 8)
     const higherMember = universalHealthForYear(2026, base.assumptions,
-      { ...universal.health, universalMemberPremiumMonthly2026: 302.90 })
+      { ...comparison, universalMemberPremiumMonthly2026: 302.90 })
     expect(higherMember.grossBenchmarkBillions).toBeCloseTo(low.grossBenchmarkBillions, 8)
     expect(higherMember.memberContributionsBillions).toBeGreaterThan(low.memberContributionsBillions)
     expect(higherMember.federalOutlayBillions).toBeLessThan(low.federalOutlayBillions)
