@@ -18,7 +18,20 @@ export type UniversalBenchmark = 'average' | 'secondLowest';
 export interface HealthPolicySettings {
   pathway: HealthPathway;
   universalBenchmark: UniversalBenchmark;
-  universalPriceCalibration: 'acaMedicare2026' | 'legacy';
+  universalPriceCalibration: 'claims2026' | 'acaMedicare2026' | 'legacy';
+  /** Share of premiums not paid as medical claims (administration, margins, etc.). */
+  universalNonclaimsShare: number;
+  /** Opening increase in medical utilization relative to current-law PHC. */
+  universalUnder65UtilizationIncrease: number;
+  universalSeniorUtilizationIncrease: number;
+  /** Change in provider prices relative to the existing all-payer price mix. */
+  universalProviderPriceChange: number;
+  /** Covered costs already financed by continuing parallel programs (VA, DoD, etc.). */
+  universalParallelPayerShare: number;
+  /** All-payer Medicaid benefit share for institutional and community LTSS. */
+  universalMedicaidLtssShare: number;
+  /** Extra share of standalone federal Medicaid for uncovered benefits/administration. */
+  universalMedicaidOtherReserveShare: number;
   /** Sensitivity multiplier on premium references derived from existing health cost engines. */
   universalBidMultiplier: number;
   /** Standardized all-age benefit AV sensitivity; under-65 HIPM Silver starts at 70% AV.
@@ -32,7 +45,7 @@ export interface HealthPolicySettings {
   universalBidRealGrowth: number;
   /** Annual real growth in member contributions beyond CPI; independent of plan costs. */
   universalMemberPremiumRealGrowth: number;
-  universalMedicaidOffset: 'acuteOnly' | 'full';
+  universalMedicaidOffset: 'serviceBased' | 'acuteOnly' | 'full';
   /** Supplemental federal payment for essential rural capacity; separate from the bid. */
   universalRuralSupportBillions2026: number;
   adultHealthCredit: number;
@@ -287,14 +300,21 @@ export function nonelderlySilverBenchmarkPerPerson2024(): {
 export const defaultHealthPolicySettings: HealthPolicySettings = {
   pathway: 'purchaseCredits',
   universalBenchmark: 'secondLowest',
-  universalPriceCalibration: 'acaMedicare2026',
+  universalPriceCalibration: 'claims2026',
+  universalNonclaimsShare: 0.12,
+  universalUnder65UtilizationIncrease: 0.10,
+  universalSeniorUtilizationIncrease: 0.02,
+  universalProviderPriceChange: 0,
+  universalParallelPayerShare: 0.04,
+  universalMedicaidLtssShare: 0.30,
+  universalMedicaidOtherReserveShare: 0.02,
   universalBidMultiplier: 1,
   universalTargetActuarialValue: 0.90,
   universalSecondLowestBidFactor: 1,
   universalMemberPremiumMonthly2026: 202.90,
   universalBidRealGrowth: 0.018,
   universalMemberPremiumRealGrowth: 0,
-  universalMedicaidOffset: 'acuteOnly',
+  universalMedicaidOffset: 'serviceBased',
   universalRuralSupportBillions2026: 70,  adultHealthCredit: 3250,
   childHealthCredit: 750,
   uninsuredTakeUpRate: 0.15,

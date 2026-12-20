@@ -537,7 +537,9 @@ export default function CombinedGame() {
             </table></div>
             <small>Member premiums and government premium support together fund the benchmark.
               At {pct(deferred.health.universalTargetActuarialValue, 0)} actuarial value, estimated
-              out-of-pocket spending uses the gross benchmark premium as a proxy for plan-paid claims.
+              out-of-pocket spending is {deferred.health.universalPriceCalibration === 'claims2026'
+                ? 'calculated from allowed medical spending after separating nonclaims costs.'
+                : 'estimated using the gross benchmark premium as a proxy for plan-paid claims.'}
               The estimate includes any administrative costs embedded in premiums and excludes rural
               support, retained Medicaid spending, and services outside the benchmark.</small>
           </section>

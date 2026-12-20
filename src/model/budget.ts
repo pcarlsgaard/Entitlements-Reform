@@ -1,4 +1,5 @@
 import type { ModelAssumptions } from './types'
+import type { HealthPolicySettings } from '../tax/model/health'
 import {
   cboDefenseDiscretionaryGDP,
   cboMedicaidChipMarketplaceGDP,
@@ -88,9 +89,31 @@ const retainedFederalMedicaidShare = medicaidBenefitGroups.reduce((sum, group) =
   sum + group.spending * group.retainedShare *
     (group.expansion ? expansionFederalMatch : regularFederalMatch), 0) / (.647 * 850.2)
 
-export function retainedMedicaidBillions(year: number, assumptions: ModelAssumptions): number {
-  return medicaidChipMarketplaceBillions(year, assumptions) *
-    cboMedicaidShareOfCombinedHealthLine(year) * retainedFederalMedicaidShare
+// MACStats FY2025 Exhibit 17: Medicare premium/coinsurance 3% of benefits.
+// Treat this as a wraparound aid budget for the new member contribution and
+// cost sharing, not as continuing Medicare premiums. It is not an extra claim.
+// FY2023 CMS TAF includes managed LTSS: $228.6B of $900.3B all Medicaid
+// spending (~25%); FY2025 CMS-64 direct LTSS share 21.6% / 61.6% FFS share
+// in TAF (~35%) is a higher proxy, not an exact same-source estimate.
+// Central policy setting 30% lies between these imperfect measures.
+const premiumAndCostSharingAidShare = 0.03
+const relativeRegularMatch = regularFederalMatch / .647
+
+export function serviceBasedMedicaidShares(settings: HealthPolicySettings) {
+  const ltss = settings.universalMedicaidLtssShare * relativeRegularMatch
+  const premiumAid = premiumAndCostSharingAidShare * relativeRegularMatch
+  const otherReserve = settings.universalMedicaidOtherReserveShare
+  return { ltss, premiumAid, otherReserve, total: ltss + premiumAid + otherReserve }
+}
+
+export function retainedMedicaidBillions(year: number, assumptions: ModelAssumptions,
+  settings?: HealthPolicySettings): number {
+  const standalone = medicaidChipMarketplaceBillions(year, assumptions) *
+    cboMedicaidShareOfCombinedHealthLine(year)
+  if (settings?.universalMedicaidOffset === 'full') return 0
+  const share = settings?.universalMedicaidOffset === 'serviceBased'
+    ? serviceBasedMedicaidShares(settings).total : retainedFederalMedicaidShare
+  return standalone * share
 }
 
 export function otherMandatoryBillions(
