@@ -1,3 +1,4 @@
+import { claimsAnchor2026, projectedNHEBillions2026, projectedInsuranceAndGovernmentAdminBillions2026 } from '../data/universalClaims2026'
 import { eligiblePopulationMillions } from './demographics'
 import { medicareEligiblePopulationMillions, medicareForYear } from './medicare'
 import { nonelderlySilverBenchmarkPerPerson2024 } from '../tax/model/health'
@@ -5,12 +6,12 @@ import type { ModelAssumptions } from './types'
 import type { HealthPolicySettings } from '../tax/model/health'
 
 /**
- * Default opening prices use Census HIPM Silver premiums updated with KFF's
- * 2024–2026 benchmark change and CMS projected gross Medicare spending.
- * Legacy pricing is available for comparisons with older saved scenarios.
+ * Default opening prices price all-payer covered medical services with explicit
+ * utilization, provider-price, actuarial-value and nonclaims-load assumptions.
+ * Prior ACA/Medicare and legacy calibration modes remain available.
  *
  * Both age groups use a common CPI plus real growth path after the opening year.
- * The senior anchor treats gross Medicare spending as a 90%-AV pricing proxy.
+ * Only the historical ACA/Medicare calibration uses a 90%-AV senior proxy.
  *
  * Competitive bids change the price of the reference benchmark, not underlying
  * health spending. Risk-adjustment/reinsurance transfers remain inside insurer
@@ -58,6 +59,10 @@ export interface UniversalHealthYear {
   grossBenchmarkBillions: number
   memberContributionsBillions: number
   publicBenchmarkBillions: number
+  /** Exact claim/load decomposition for claims calibration; null for old premium proxies. */
+  estimatedPlanPaidClaimsBillions: number | null
+  estimatedNonclaimsBillions: number | null
+  estimatedAllowedClaimsBillions: number | null
   estimatedOutOfPocketBillions: number
   estimatedCoveredSpendingBillions: number
   ruralSupportBillions: number
@@ -85,8 +90,14 @@ export function universalHealthForYear(
     : acaSilverBenchmarkGrowth2024To2026
   const nonelderlySilver2026 = source.annualPremiumPerPerson * silverPriceGrowth
   const avFactor = settings.universalTargetActuarialValue / hipmSilverReferenceActuarialValue
-  const nonelderlyGrossAnnualPerPerson = nonelderlySilver2026 * avFactor *
-    settings.universalBidMultiplier * cpi * realCostGrowth
+  const claimsBased = settings.universalPriceCalibration === 'claims2026'
+  const claimsGrossFactor = settings.universalTargetActuarialValue /
+    (1 - settings.universalNonclaimsShare) *
+    (1 + settings.universalProviderPriceChange) * (1 - settings.universalParallelPayerShare)
+  const commonGrowth = settings.universalBidMultiplier * cpi * realCostGrowth
+  const nonelderlyGrossAnnualPerPerson = (claimsBased
+    ? claimsAnchor2026.under65PerPerson * (1 + settings.universalUnder65UtilizationIncrease) * claimsGrossFactor
+    : nonelderlySilver2026 * avFactor) * commonGrowth
 
   const seniorGross2026 = legacy
     ? legacySeniorGrossPremium(assumptions)
@@ -95,8 +106,9 @@ export function universalHealthForYear(
   // the 90% standard is explicitly a sensitivity reference, not a claim that
   // the original Medicare benefits are exactly 90% actuarial value.
   const seniorAvSensitivity = settings.universalTargetActuarialValue / 0.90
-  const seniorGrossAnnualPerPerson = seniorGross2026 * seniorAvSensitivity *
-    settings.universalBidMultiplier * cpi * realCostGrowth
+  const seniorGrossAnnualPerPerson = (claimsBased
+    ? claimsAnchor2026.seniorPerPerson * (1 + settings.universalSeniorUtilizationIncrease) * claimsGrossFactor
+    : seniorGross2026 * seniorAvSensitivity) * commonGrowth
 
   const grossReferenceBillions = (
     nonelderlyPopulationMillions * nonelderlyGrossAnnualPerPerson +
@@ -113,9 +125,16 @@ export function universalHealthForYear(
   )
   const memberContributionsBillions = populationMillions * memberPremiumMonthly * 12 / 1000
   const publicBenchmarkBillions = grossBenchmarkBillions - memberContributionsBillions
-  // The model has no separate claims and administrative load series.
-  // Use the gross benchmark as a proxy for the plan-paid share of covered costs.
-  const estimatedOutOfPocketBillions = grossBenchmarkBillions *
+  // Bid sensitivity scales both claims and nonclaims components proportionally;
+  // it is not an additional federal saving. The old calibration has no
+  // separately observed claims/load decomposition and preserves its proxy.
+  const estimatedNonclaimsBillions = claimsBased
+    ? grossBenchmarkBillions * settings.universalNonclaimsShare : null
+  const estimatedPlanPaidClaimsBillions = claimsBased
+    ? grossBenchmarkBillions - estimatedNonclaimsBillions! : null
+  const estimatedAllowedClaimsBillions = claimsBased
+    ? estimatedPlanPaidClaimsBillions! / settings.universalTargetActuarialValue : null
+  const estimatedOutOfPocketBillions = (estimatedPlanPaidClaimsBillions ?? grossBenchmarkBillions) *
     (1 - settings.universalTargetActuarialValue) / settings.universalTargetActuarialValue
   const estimatedCoveredSpendingBillions = grossBenchmarkBillions + estimatedOutOfPocketBillions
   const ruralSupportBillions = settings.universalRuralSupportBillions2026 * cpi * realCostGrowth
@@ -125,7 +144,31 @@ export function universalHealthForYear(
     nonelderlyGrossAnnualPerPerson, seniorGrossAnnualPerPerson,
     averageBidMonthly, benchmarkMonthly, memberPremiumMonthly,
     grossBenchmarkBillions, memberContributionsBillions, publicBenchmarkBillions,
+    estimatedPlanPaidClaimsBillions, estimatedNonclaimsBillions, estimatedAllowedClaimsBillions,
     estimatedOutOfPocketBillions, estimatedCoveredSpendingBillions,
     ruralSupportBillions, federalOutlayBillions: publicBenchmarkBillions + ruralSupportBillions,
+  }
+}
+
+/** Illustrative national-spending bridge, not a fiscal or actuarial score.
+ * Assume 80–100% of baseline insurance/government administration is displaced.
+ * Keep excluded services and parallel-funded care at current-law levels.
+ * Retained Medicaid, member premiums and state contributions are financing,
+ * not additional national medical expenditures. Rural supplement is shown
+ * separately because it may finance existing rather than additional services.
+ */
+export function illustrativeNationalSpending2026(opening: UniversalHealthYear, settings: HealthPolicySettings) {
+  if (opening.year !== 2026 || opening.estimatedAllowedClaimsBillions === null ||
+      opening.estimatedNonclaimsBillions === null) return null
+  const existingReplacedMedicalBillions = (claimsAnchor2026.under65PerPerson * opening.nonelderlyPopulationMillions +
+    claimsAnchor2026.seniorPerPerson * opening.seniorPopulationMillions) / 1000 *
+    (1 - settings.universalParallelPayerShare)
+  const medicalChangeBillions = opening.estimatedAllowedClaimsBillions - existingReplacedMedicalBillions
+  const grossBeforeAdminOffset = projectedNHEBillions2026 + medicalChangeBillions + opening.estimatedNonclaimsBillions
+  return {
+    existingReplacedMedicalBillions, medicalChangeBillions,
+    lowBillions: grossBeforeAdminOffset - projectedInsuranceAndGovernmentAdminBillions2026,
+    highBillions: grossBeforeAdminOffset - .8 * projectedInsuranceAndGovernmentAdminBillions2026,
+    ruralSupportBillions: opening.ruralSupportBillions,
   }
 }

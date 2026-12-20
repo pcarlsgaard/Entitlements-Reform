@@ -17,12 +17,63 @@ export interface SourceRecord {
 
 export const sources: readonly SourceRecord[] = [
   {
+    id: 'cms-2026-all-payer-claims', kind: 'empirical input',
+    agency: 'CMS Office of the Actuary', datasetOrReport: 'National Health Expenditure Projections, 2025–34',
+    publicationDate: '2026-06', relevantTable: 'Exhibits 1 and 5, 2026 baseline service spending',
+    url: 'https://www.healthaffairs.org/doi/full/10.1377/hlthaff.2026.00642',
+    notes: '2026 nominal service spending is taken from the published June projection (not a later historical revision). PHC excludes insurance net costs, government administration, investment and public health; premium load is added separately.',
+  },
+  {
+    id: 'cms-claims-age-service-payer', kind: 'empirical input',
+    agency: 'CMS Office of the Actuary / California Health Care Foundation',
+    datasetOrReport: 'National Health Spending Almanac 2026; CMS age-sex NHE and historical NHE',
+    publicationDate: '2026-12', relevantTable: 'pp. 25, 41, 51, 53–54',
+    url: 'https://www.chcf.org/wp-content/uploads/2026/12/National-Health-Spending-Almanac-2026.pdf',
+    notes: 'Use 2020 per-capita service amounts times the 2026 SSA-area population to allocate 2026 all-payer totals across under-65 and senior cohorts. Use 2024 Medicare nursing facility share as the postacute proxy and Medicare/PHI home-health share as the medical home-care proxy, with their payer-specific 2020 age mix; include the 2020 Medicare/PHI share of other health/residential/personal care. These payer shares are imperfect service-type proxies; other nursing, custodial care, routine dental and nondurable goods are excluded. Population 2020 reconstructed from published per-capita and total PHC.',
+  },
+  {
+    id: 'claims-utilization-and-price-assumptions', kind: 'modeling assumption',
+    agency: 'Simulator / CBO',
+    datasetOrReport: 'How CBO Analyzes the Costs of Proposals for Single-Payer Health Care Systems',
+    publicationDate: '2020-12', relevantTable: 'Appendix on demand under illustrative options',
+    url: 'https://www.cbo.gov/system/files/2020-12/56811-Single-Payer.pdf',
+    notes: 'CBO estimates demand rises from improved coverage and lower cost sharing. Simulator defaults: 10% under-65 and 2% senior additional utilization; unchanged current blended provider prices; 4% of eligible costs attributed to continuing parallel payers, an approximate carveout (not a reduction of VA/DoD budgets); 90% AV applied to allowed claims. No assumed competitive bid discount. These are adjustable, not CBO estimates for this proposal.',
+  },
+  {
+    id: 'cms-va-dod-parallel-payer', kind: 'empirical input',
+    agency: 'CMS', datasetOrReport: 'CMS Fast Facts, April 2026',
+    publicationDate: '2026-04', relevantTable: '2024 National Health Expenditures',
+    url: 'https://data.cms.gov/sites/default/files/2026-04/CMSFastFacts2026_508.pdf',
+    notes: 'VA $117.6B and DoD $50B of 2024 national health expenditure anchor a rough 4% parallel-payer carveout of covered claims. Workers compensation and overlapping payer liabilities are not individually modeled; set carveout to zero for conservative stress.',
+  },
+  {
+    id: 'medpac-ma-nonclaims-assumption', kind: 'modeling assumption',
+    agency: 'MedPAC', datasetOrReport: 'June 2026 Report to Congress',
+    publicationDate: '2026-06', relevantTable: 'Medicare Advantage MLR discussion',
+    url: 'https://www.medpac.gov/wp-content/uploads/2026/06/Jun26_MedPAC_Report_To_Congress_SEC_V3.pdf',
+    notes: '85% medical loss ratio requirement includes certain quality expenses; not an exact claims floor. Default 12% nonclaims premium load; stress 15%. Medical claim payment = allowed claims times AV, premium = claim payment divided by 1 minus nonclaims share.',
+  },
+  {
+    id: 'cms-medicaid-ltss-managed-care', kind: 'empirical input',
+    agency: 'CMS', datasetOrReport: 'Medicaid LTSS Users and Expenditures by Service Category, 2023',
+    publicationDate: '2025', relevantTable: 'National LTSS totals and delivery systems',
+    url: 'https://www.medicaid.gov/medicaid/long-term-services-supports/downloads/ltss-users-expenditures-category-brief-2023.pdf',
+    notes: '2023 total LTSS $228.6B across managed and FFS care; FFS $140.8B (61.6%). Relative to MACPAC $900.3B total Medicaid spending this is roughly 25%; differences in reporting systems mean it is only an approximate lower calibration. Do not treat all acute costs of LTSS users as LTSS.',
+  },
+  {
+    id: 'macpac-2025-medicaid-service-retention', kind: 'modeling assumption',
+    agency: 'MACPAC / simulator', datasetOrReport: 'MACStats December 2026',
+    publicationDate: '2026-12', relevantTable: 'Exhibit 17, FY2025 benefits by category',
+    url: 'https://www.macpac.gov/wp-content/uploads/2026/12/EXHIBIT-17.-Total-Medicaid-Benefit-Spending-by-State-and-Category-FY-2025.pdf',
+    notes: 'Direct institutional LTSS 6.7%, direct HCBS 14.9%; dividing sum by TAF 61.6% FFS share gives an illustrative upper calibration (~35%), not a matched measured total. Default 30% all-payer LTSS share, 3% Medicare premium/coinsurance share repurposed for aid under the new program, both weighted with estimated regular FMAP relative to overall FMAP. Additional 2% of federal Medicaid reserves for noncore benefits and administration. Apply only to standalone federal Medicaid, not CHIP/ACA. No automatic retention by disability eligibility; no savings from state contributions assumed. Old mode remains for historical comparisons.',
+  },
+  {
     id: 'medicaid-wraparound-calibration', kind: 'empirical input',
     agency: 'MACPAC',
     datasetOrReport: 'MACStats Medicaid and CHIP Data Book',
     publicationDate: '2026-02', relevantTable: 'Exhibits 6, 16 and 18',
     url: 'https://www.macpac.gov/wp-content/uploads/2026/02/MACSTATS_Feb2026_WEB_508.pdf',
-    notes: 'Retained Medicaid uses FY2023 benefit expenditures by eligibility group and service. Count all disability eligibility spending, plus separately identified LTSS and Medicare premiums in the other groups without overlap. Apply the 90% expansion match and infer a regular match from the 64.7% FY2024 aggregate federal benefit share. Managed care may include unidentified LTSS. Apply the resulting federal Medicaid share to CBO standalone Medicaid, within the existing combined line.',
+    notes: 'Historical Medicaid calibration uses FY2023 benefit expenditures by eligibility group and service. Count all disability eligibility spending, plus separately identified LTSS and Medicare premiums in the other groups without overlap. Apply the 90% expansion match and infer a regular match from the 64.7% FY2024 aggregate federal benefit share. Managed care may include unidentified LTSS. Apply the resulting federal Medicaid share to CBO standalone Medicaid, within the existing combined line.',
   },
   {
     id: 'cbo-standalone-medicaid', kind: 'empirical input',
@@ -60,7 +111,7 @@ export const sources: readonly SourceRecord[] = [
     datasetOrReport: 'Advantage for All benchmark and financing sensitivity',
     publicationDate: '2026-11-22', relevantTable: 'hypothetical average standardized bid and second-lowest reference',
     url: 'https://www.cms.gov/data-research/statistics-trends-and-reports/national-health-expenditure-data/projected',
-    notes: 'Under the legacy calibration, under-65 2026 gross reference bids are built from the existing weighted Census HIPM 2024 ESI/nongroup second-lowest Silver prices, projected using the shared benchmark scale and CPI, adjusted from 70% Silver AV to an editable 90% default standardized benefit, and given an editable real trend. Over-65 reference cost uses the existing CBO/2026 Medicare Trustees calibrated scheduled-current-law net federal Medicare per enrollee, plus $202.90/month of beneficiary Part B financing as a gross-up, then applies a shared gross-bid multiplier. The legacy 0.96 bid factor and $70 billion rural supplement are scenario assumptions. Updated pricing defaults to a 1.00 bid factor. The Medicare gross-up excludes some patient and supplemental payments; the HIPM under-65 population risk mix differs from the actual full U.S. population. Risk adjustment/reinsurance are assumed internal to all-in insurer bids, not an additional fiscal line. Federal Medicare, CHIP and Marketplace coverage outlays are replaced. The default retains the estimated Medicaid wraparound; full replacement is selectable. State savings remain outside the federal ledger. Household premiums are matched only for ESI policyholders; universal prefunding reserves and state offsets are not modeled.',
+    notes: 'Under the legacy calibration, under-65 2026 gross reference bids are built from the existing weighted Census HIPM 2024 ESI/nongroup second-lowest Silver prices, projected using the shared benchmark scale and CPI, adjusted from 70% Silver AV to an editable 90% default standardized benefit, and given an editable real trend. Over-65 reference cost uses the existing CBO/2026 Medicare Trustees calibrated scheduled-current-law net federal Medicare per enrollee, plus $202.90/month of beneficiary Part B financing as a gross-up, then applies a shared gross-bid multiplier. The legacy 0.96 bid factor and $70 billion rural supplement are scenario assumptions. Updated pricing defaults to a 1.00 bid factor. The Medicare gross-up excludes some patient and supplemental payments; the HIPM under-65 population risk mix differs from the actual full U.S. population. Risk adjustment/reinsurance are assumed internal to all-in insurer bids, not an additional fiscal line. Federal Medicare, CHIP and Marketplace coverage outlays are replaced. The historical retention option retains the estimated Medicaid wraparound; full replacement and service-based retention are selectable. State savings remain outside the federal ledger. Household premiums are matched only for ESI policyholders; universal prefunding reserves and state offsets are not modeled.',
   },
 
   {

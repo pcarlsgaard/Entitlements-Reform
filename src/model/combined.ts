@@ -1,3 +1,4 @@
+import { retainedMedicaidBillions } from './budget'
 import { currentLawRevenueGDP, replacedRevenueDriftGDP } from './revenueBaseline'
 import { taxRevenueChangePath, realGDPPerCapitaGrowthFactor } from './taxProjection'
 import type { TaxIndexingMode } from './taxProjection'
@@ -189,7 +190,7 @@ export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexi
     medicaidMarketplaceSavingsGDP: policy.taxEnabled && !universalActive ? health.estimatedExistingAptcSavingsBillions / tax.gdp : 0,
     ...(universalOutlay ? {
       universalHealthPremiumSupportBillionsForYear: universalOutlay,
-      retainUniversalMedicaid: policy.health.universalMedicaidOffset !== 'full',
+      retainedUniversalMedicaidBillionsForYear: (year: number) => retainedMedicaidBillions(year, assumptions, policy.health),
     } : {}),
   }
   const defenseNominalGrowth = policy.spendingEnabled

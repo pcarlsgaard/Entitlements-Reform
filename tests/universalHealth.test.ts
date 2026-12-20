@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultCombinedPolicy, scoreCombined } from '../src/model/combined'
-import { universalHealthForYear } from '../src/model/universalHealth'
+import { illustrativeNationalSpending2026, universalHealthForYear } from '../src/model/universalHealth'
 import { primaryComponentSum } from '../src/model/simulate'
 import { parseConfiguration } from '../src/model/savedConfigurations'
 import { exampleHouseholds } from '../src/model/householdScenario'
@@ -8,7 +8,7 @@ import { exampleHouseholds } from '../src/model/householdScenario'
 const base = defaultCombinedPolicy
 const universal = {
   ...base,
-  health: { ...base.health, pathway: 'advantageForAll' as const },
+  health: { ...base.health, pathway: 'advantageForAll' as const, universalPriceCalibration: 'acaMedicare2026' as const, universalMedicaidOffset: 'acuteOnly' as const },
 }
 
 describe('Advantage for All alternative to health purchase credits', () => {
@@ -229,5 +229,75 @@ describe('Advantage for All alternative to health purchase credits', () => {
     expect(parsed.scenario.policy.health.universalMemberPremiumMonthly2026).toBe(202.90)
     expect(parsed.scenario.policy.health.universalBidRealGrowth).toBe(.018)
     expect(parsed.scenario.policy.health.universalMemberPremiumRealGrowth).toBe(0)
+  })
+})
+
+describe('2026 all-payer claims calibration and service retention', () => {
+  const claims = {...universal, health: {...base.health, pathway:'advantageForAll' as const}}
+  it('defaults to claims pricing and service-based retention for new policies', () => {
+    expect(base.health.universalPriceCalibration).toBe('claims2026')
+    expect(base.health.universalMedicaidOffset).toBe('serviceBased')
+  })
+  it('imports ACA-era saved policies without silently changing their benchmark or Medicaid retention', () => {
+    const h = {...universal.health} as Record<string,unknown>
+    for (const key of ['universalNonclaimsShare','universalUnder65UtilizationIncrease','universalSeniorUtilizationIncrease','universalProviderPriceChange','universalParallelPayerShare','universalMedicaidLtssShare','universalMedicaidOtherReserveShare']) delete h[key]
+    const parsed=parseConfiguration(JSON.stringify({
+      format:'entitlements-reform-configuration',version:1,id:'old-aca-pricing',name:'Old ACA pricing',
+      savedAt:'2026-12-01T00:00:00.000Z',
+      scenario:{policy:{...universal,health:h},householdProfiles:exampleHouseholds,householdYear:2026,householdSelectedId:exampleHouseholds[0]!.id},
+    }))
+    expect(parsed.scenario.policy.health.universalPriceCalibration).toBe('acaMedicare2026')
+    expect(parsed.scenario.policy.health.universalMedicaidOffset).toBe('acuteOnly')
+    expect(parsed.scenario.policy.health.universalNonclaimsShare).toBe(.12)
+  })
+  it('separates gross premiums, claims, administration and cost sharing at every AV', () => {
+    for (const av of [.70, .90, 1]) {
+      const health = {...claims.health, universalTargetActuarialValue:av}
+      const y = universalHealthForYear(2026, base.assumptions, health)
+      expect(y.estimatedAllowedClaimsBillions!).toBeGreaterThan(0)
+      expect(y.estimatedPlanPaidClaimsBillions!).toBeCloseTo(y.estimatedAllowedClaimsBillions!*av,8)
+      expect(y.estimatedPlanPaidClaimsBillions! + y.estimatedNonclaimsBillions!)
+        .toBeCloseTo(y.grossBenchmarkBillions,8)
+      expect(y.estimatedNonclaimsBillions!/y.grossBenchmarkBillions).toBeCloseTo(health.universalNonclaimsShare,8)
+      expect(y.estimatedAllowedClaimsBillions! + y.estimatedNonclaimsBillions!)
+        .toBeCloseTo(y.estimatedCoveredSpendingBillions,8)
+      expect(y.estimatedAllowedClaimsBillions! - y.estimatedPlanPaidClaimsBillions!)
+        .toBeCloseTo(y.estimatedOutOfPocketBillions,8)
+      expect(y.memberContributionsBillions + y.publicBenchmarkBillions)
+        .toBeCloseTo(y.grossBenchmarkBillions,8)
+    }
+  })
+  it('does not treat member financing as an additional national expense', () => {
+    const h=claims.health
+    const original=illustrativeNationalSpending2026(universalHealthForYear(2026,base.assumptions,h),h)!
+    const noPremium={...h,universalMemberPremiumMonthly2026:0}
+    const changed=illustrativeNationalSpending2026(universalHealthForYear(2026,base.assumptions,noPremium),noPremium)!
+    expect(changed.lowBillions).toBeCloseTo(original.lowBillions,8)
+    expect(changed.highBillions).toBeCloseTo(original.highBillions,8)
+    expect(original.highBillions).toBeGreaterThan(original.lowBillions)
+  })
+  it('varies loads, utilization, provider prices, and parallel-payer offsets independently', () => {
+    const h = claims.health
+    const quote = (patch: Partial<typeof h>) => universalHealthForYear(2026,base.assumptions,{...h,...patch})
+    const y = quote({})
+    const moreLoad = quote({universalNonclaimsShare:.15})
+    expect(moreLoad.estimatedAllowedClaimsBillions!).toBeCloseTo(y.estimatedAllowedClaimsBillions!,8)
+    expect(moreLoad.grossBenchmarkBillions).toBeGreaterThan(y.grossBenchmarkBillions)
+    expect(quote({universalUnder65UtilizationIncrease:.20}).seniorGrossAnnualPerPerson)
+      .toBeCloseTo(y.seniorGrossAnnualPerPerson,8)
+    expect(quote({universalUnder65UtilizationIncrease:.20}).grossBenchmarkBillions).toBeGreaterThan(y.grossBenchmarkBillions)
+    expect(quote({universalProviderPriceChange:.05}).grossBenchmarkBillions/y.grossBenchmarkBillions).toBeCloseTo(1.05,8)
+    expect(quote({universalParallelPayerShare:0}).grossBenchmarkBillions).toBeGreaterThan(y.grossBenchmarkBillions)
+  })
+  it('preserves the separate federal Medicaid ledger without overlapping old Medicare or ACA', () => {
+    const y = scoreCombined(claims)
+    const first = y.combined.years[0]!
+    expect(first.legacySeniorMedicare + first.under65Medicare + first.premiumSupportPaygo).toBe(0)
+    expect(first.medicaidChipMarketplace).toBeGreaterThan(150)
+    expect(first.medicaidChipMarketplace).toBeLessThan(250)
+    expect(primaryComponentSum(first)).toBeCloseTo(first.totalPrimarySpending,8)
+    const additionalLTSS = scoreCombined({...claims,health:{...claims.health,universalMedicaidLtssShare:.35}})
+    expect(additionalLTSS.universal2026!.grossBenchmarkBillions).toBeCloseTo(y.universal2026!.grossBenchmarkBillions,8)
+    expect(additionalLTSS.combined.years[0]!.medicaidChipMarketplace).toBeGreaterThan(first.medicaidChipMarketplace)
   })
 })

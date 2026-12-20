@@ -90,7 +90,13 @@ export function parseConfiguration(json: string): SavedConfiguration {
         health.universalPriceCalibration = 'legacy'
         if (health.universalSecondLowestBidFactor === undefined) health.universalSecondLowestBidFactor = 0.96
       }
+      // Preserve historical Medicaid scoring for old saves; the new service model is opt-in on import.
+      if (health.universalMedicaidOffset === undefined) health.universalMedicaidOffset = 'acuteOnly'
+      if (health.universalPriceCalibration === undefined) health.universalPriceCalibration = 'acaMedicare2026'
       for (const key of [
+        'universalNonclaimsShare', 'universalUnder65UtilizationIncrease', 'universalSeniorUtilizationIncrease',
+        'universalProviderPriceChange', 'universalParallelPayerShare', 'universalMedicaidLtssShare',
+        'universalMedicaidOtherReserveShare',
         'pathway', 'universalBenchmark', 'universalPriceCalibration', 'universalBidMultiplier', 'universalTargetActuarialValue',
         'universalSecondLowestBidFactor', 'universalMemberPremiumMonthly2026',
         'universalBidRealGrowth', 'universalMemberPremiumRealGrowth',
@@ -166,9 +172,16 @@ export function parseConfiguration(json: string): SavedConfiguration {
   oneOf(policy.tax.adultCreditMode, ['earned', 'universal'], 'adult credit mode')
   oneOf(policy.tax.adultCreditEarningsBase, ['cash', 'compensation'], 'earnings base')
   oneOf(policy.health.pathway, ['purchaseCredits', 'advantageForAll'], 'health coverage pathway')
-  oneOf(policy.health.universalMedicaidOffset, ['acuteOnly', 'full'], 'Medicaid spending offset')
-  oneOf(policy.health.universalPriceCalibration, ['acaMedicare2026', 'legacy'], 'universal price calibration')
+  oneOf(policy.health.universalMedicaidOffset, ['serviceBased', 'acuteOnly', 'full'], 'Medicaid spending offset')
+  oneOf(policy.health.universalPriceCalibration, ['claims2026', 'acaMedicare2026', 'legacy'], 'universal price calibration')
   oneOf(policy.health.universalBenchmark, ['average', 'secondLowest'], 'universal benchmark')
+  within(policy.health.universalNonclaimsShare, 0, 0.30, 'nonclaims share')
+  within(policy.health.universalUnder65UtilizationIncrease, 0, 0.50, 'under-65 utilization increase')
+  within(policy.health.universalSeniorUtilizationIncrease, 0, 0.50, 'senior utilization increase')
+  within(policy.health.universalProviderPriceChange, -0.25, 0.50, 'provider price change')
+  within(policy.health.universalParallelPayerShare, 0, 0.20, 'parallel-payer share')
+  within(policy.health.universalMedicaidLtssShare, 0, 0.60, 'Medicaid LTSS share')
+  within(policy.health.universalMedicaidOtherReserveShare, 0, 0.20, 'Medicaid other reserve')
   within(policy.health.universalBidMultiplier, 0.5, 2, 'gross plan bid multiplier')
   within(policy.health.universalTargetActuarialValue, 0.7, 1, 'standard plan actuarial value')
   within(policy.health.universalSecondLowestBidFactor, 0.5, 1, 'second-lowest bid factor')
