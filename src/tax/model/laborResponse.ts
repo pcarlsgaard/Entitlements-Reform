@@ -6,7 +6,7 @@ import { calculateChildCredit } from './childCredits'
 import {
   calculateAdultCredit,
   calculateCurrentLaw,
-  calculateReformWageTax,
+  calculateReformWageTax, splitTaxableCompensation,
 } from './household'
 import type { FilingStatus, HouseholdInput, ReformSettings, TaxBreakdown } from './types'
 
@@ -21,6 +21,8 @@ type LaborCell = [
 ]
 
 interface CurrentPoint {
+  primaryCashWage:number
+  secondaryCashWage:number
   totalCashWage: number
   employerCompensation: number
   employerHealthInsurance: number
@@ -114,6 +116,7 @@ function currentPoint(
   const totalCashWage = input.cashWage + (input.secondaryCashWage ?? 0)
   const employerPensionOtherInsurance = totalCashWage * pensionOtherInsurancePerCashDollar
   return {
+    primaryCashWage:input.cashWage, secondaryCashWage:input.secondaryCashWage??0,
     totalCashWage,
     // Health insurance is treated as fixed for a local earnings change. Pension
     // compensation and statutory employer payroll taxes move with earnings.
@@ -246,7 +249,8 @@ function reformTax(
     (individualIncomeIsReplaced ? 0 : point.incomeTaxBeforeCredits)
     + (payrollIsReplaced ? 0 : point.employeePayrollTax + point.employerPayrollTax)
   const retainedCredits = individualIncomeIsReplaced ? 0 : point.currentCredits
-  return calculateReformWageTax(taxableWageBase, cell.filingStatus, settings)
+  return calculateReformWageTax(taxableWageBase, cell.filingStatus, settings,
+    splitTaxableCompensation(point.primaryCashWage,point.secondaryCashWage,employerFicaPassThrough,point.employerHealthInsurance,point.employerPensionOtherInsurance,settings)[0]*(1-clampShare(settings.exemptionShare)))
     + retainedTaxBeforeCredits - reformCredits - retainedCredits
 }
 

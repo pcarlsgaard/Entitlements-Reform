@@ -4,8 +4,9 @@ import baseline2025 from '../data/baseline_2025.json';
 import { defaultAssumptions } from '../../model/defaults';
 import { universalHealthForYear } from '../../model/universalHealth';
 import { acaApplicableRate2026, acaPremiumTaxCredit2026, greaterOfAcaUniversal } from './aca2026';
-import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax } from './household';
+import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax, splitTaxableCompensation } from './household';
 import { calculateMacro } from './macro';
+import { calculateChildCredit } from './childCredits';
 import type { FilingStatus, HouseholdInput, ReformSettings, TaxBreakdown } from './types';
 
 export type HealthRedistributionRule = 'nationalEqual' | 'employerCellEqual' | 'ownContribution';
@@ -443,9 +444,11 @@ function calculateCell(
   const reformGrossResources = cashWage + employerFicaPassThrough + taxableHealthCompensation;
   const taxableWage = taxableReformWage(cashWage, employerFicaPassThrough, taxableHealthCompensation, settings);
   const taxableWageWithoutHealth = taxableReformWage(cashWage, employerFicaPassThrough, 0, settings);
-  const reformWageTax = calculateReformWageTax(taxableWage, filingStatus(cell), settings);
+  const healthPrimaryShare=cell.policyholderWorkers>=2 && secondaryWage>0 ? .5 : 1;
+  const primaryTaxable=splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,taxableHealthCompensation,0,settings,healthPrimaryShare,currentPrimaryWage,currentSecondaryWage)[0];
+  const reformWageTax = calculateReformWageTax(taxableWage, filingStatus(cell), settings,primaryTaxable);
   const reformWageTaxWithoutHealth = calculateReformWageTax(
-    taxableWageWithoutHealth, filingStatus(cell), settings,
+    taxableWageWithoutHealth, filingStatus(cell), settings,splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,0,0,settings,healthPrimaryShare,currentPrimaryWage,currentSecondaryWage)[0],
   );
   const retainedPreCreditTax = (settings.replacedTaxes.individualIncome ? 0 : reformCurrentTax.incomeTaxBeforeCredits)
     + (payrollIsReplaced ? 0 : reformCurrentTax.employeePayrollTax);
@@ -455,7 +458,7 @@ function calculateCell(
       ? cashWage + employerFicaPassThrough + healthWage : reformGrossResources,
     cell.creditAdults, settings,
   );
-  const childCredit = cell.children * settings.childCredit;
+  const childCredit = calculateChildCredit(reformGrossResources,cell.children,0,settings);
   // The ESI snapshot is a tax-unit sample, not a national insurance roster.
   // Bill once on the in-unit policyholder's covered contract; outside-tax-unit
   // dependents are not separately billed. Other populations are scored in the

@@ -17,6 +17,14 @@ export interface SourceRecord {
 
 export const sources: readonly SourceRecord[] = [
   {
+    id: 'synthetic-retirement-careers-2026', kind: 'modeling assumption',
+    agency: 'Simulator synthetic cohort / SSA aggregate calibration',
+    datasetOrReport: 'SSA actuarial notes 2026.3 and 2025.7; December 2026 retirement sensitivity analysis',
+    publicationDate: '2026-12-28', relevantTable: '2026.3 Table 6; 2025.7 Table A; assumed qualifying-career quantiles',
+    url: 'https://www.ssa.gov/oact/NOTES/',
+    notes: '320 representative synthetic paths sampled from a seeded 3,200-path Monte Carlo cohort. Not SSA microdata. Earnings are normalized to 2026 AWI; zero earnings indicate inactive years. Career weights are tilted to the selected mean qualifying years over ages 21–64. The joint earnings/career correlation, timing, and tails are assumptions, not observed longitudinal records. See analysis/aligned-savings-method.md.',
+  },
+  {
     id: 'cms-2026-all-payer-claims', kind: 'empirical input',
     agency: 'CMS Office of the Actuary', datasetOrReport: 'National Health Expenditure Projections, 2025–34',
     publicationDate: '2026-06', relevantTable: 'Exhibits 1 and 5, 2026 baseline service spending',

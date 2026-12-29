@@ -49,6 +49,10 @@ export interface ModelAssumptions {
   socialSecurityDollarCOLACapPercentile: number | null
   /** Full-benefit credited years; shorter records receive proportional flat benefits. */
   vestingYears: number
+  /** Minimum qualifying years for any flat benefit. Legacy default zero. */
+  minimumQualifyingYears?: number
+  retirementCareerModel?: 'representative' | 'synthetic'
+  flatBenefitClaimAdjustment?: 'actuarial' | 'statutory'
   socialSecurityClaimAge: number
   qualifyingEarnings2026: number
   averageWorkingYears: number

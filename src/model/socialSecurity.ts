@@ -1,5 +1,5 @@
 import { populationMillions, eligiblePopulationMillions, projectedSurvival } from './demographics'
-import { actuarialClaimFactor, currentLawClaimFactor, representativeWorkCredits, workCreditFraction } from './claiming'
+import { flatClaimFactor, currentLawClaimFactor, cohortWorkCreditFraction } from './claiming'
 import { cboBaselineEndYear, cboCalibrationNominalGDPBillions, cboCalibrationOtherOASDIGDP, cboSocialSecurityGDP } from '../data/cboBaseline'
 import { ssaOasdiCostGDP, ssaRetiredWorkerMillions } from '../data/trustees2026'
 import { currentLawRetirementAge, defaultAssumptions } from './defaults'
@@ -283,8 +283,8 @@ function rawSocialSecurityForYear(
       year,
       assumptions,
       entitlementDesign,
-    ) * actuarialClaimFactor(birthYear, retirementAge, assumptions) *
-      workCreditFraction(representativeWorkCredits(assumptions), assumptions)
+    ) * flatClaimFactor(birthYear, retirementAge, assumptions) *
+      cohortWorkCreditFraction(assumptions,retirementAge)
     const { legacyShare, flatShare } =
       entitlementDesign === 'currentLaw'
         ? { legacyShare: 1, flatShare: 0 }
