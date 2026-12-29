@@ -78,7 +78,19 @@ export function parseConfiguration(json: string): SavedConfiguration {
     if (record(scenario.policy.tax) &&
         scenario.policy.tax.progressiveWageBrackets === undefined)
       scenario.policy.tax.progressiveWageBrackets = null
+    if(record(scenario.policy.tax)){
+      for(const key of ['wageTaxFilingBasis','progressiveWageBracketIndexation','matchTopWageRateToBusiness'] as const)
+        if(scenario.policy.tax[key]===undefined)scenario.policy.tax[key]=defaultCombinedPolicy.tax[key]
+    }
     if (scenario.policy.personalAccounts === undefined) scenario.policy.personalAccounts={...defaultPersonalAccountSettings}
+    if(record(scenario.policy.personalAccounts)){
+      for(const [key,value] of Object.entries(defaultPersonalAccountSettings))
+        if(scenario.policy.personalAccounts[key]===undefined)scenario.policy.personalAccounts[key]=value
+    }
+    if(record(scenario.policy.assumptions)){
+      for(const key of ['minimumQualifyingYears','retirementCareerModel','flatBenefitClaimAdjustment'] as const)
+        if(scenario.policy.assumptions[key]===undefined)scenario.policy.assumptions[key]=defaultAssumptions[key]
+    }
     if (record(scenario.policy.health) && scenario.policy.health.nonPolicyholderTreatment === undefined)
       scenario.policy.health.nonPolicyholderTreatment = 'continueFamilyPolicy'
     if (record(scenario.policy.health) && scenario.policy.health.esiAcaTransitionShare === undefined)
@@ -90,7 +102,13 @@ export function parseConfiguration(json: string): SavedConfiguration {
         health.universalPriceCalibration = 'legacy'
         if (health.universalSecondLowestBidFactor === undefined) health.universalSecondLowestBidFactor = 0.96
       }
+      // Preserve historical Medicaid scoring for old saves; the new service model is opt-in on import.
+      if (health.universalMedicaidOffset === undefined) health.universalMedicaidOffset = 'acuteOnly'
+      if (health.universalPriceCalibration === undefined) health.universalPriceCalibration = 'acaMedicare2026'
       for (const key of [
+        'universalNonclaimsShare', 'universalUnder65UtilizationIncrease', 'universalSeniorUtilizationIncrease',
+        'universalProviderPriceChange', 'universalParallelPayerShare', 'universalMedicaidLtssShare',
+        'universalMedicaidOtherReserveShare',
         'pathway', 'universalBenchmark', 'universalPriceCalibration', 'universalBidMultiplier', 'universalTargetActuarialValue',
         'universalSecondLowestBidFactor', 'universalMemberPremiumMonthly2026',
         'universalBidRealGrowth', 'universalMemberPremiumRealGrowth',
@@ -160,15 +178,38 @@ export function parseConfiguration(json: string): SavedConfiguration {
   within(policy.personalAccounts.requiredContributionRate,0,0.25,'mandatory account saving rate')
   within(policy.personalAccounts.expectedRealReturn,0,0.12,'expected real account return')
   within(policy.personalAccounts.governmentMatchCap2026,0,25000,'annual matching cap')
+  const accounts=policy.personalAccounts
+  if(accounts.coveredEarningsCap2026!=null)within(accounts.coveredEarningsCap2026,0,1_000_000,'covered earnings cap')
+  oneOf(accounts.coveredEarningsCapIndexation,['averageWage','cpi'],'covered earnings cap index')
+  oneOf(accounts.coveredEarningsBase,['cashWage','taxableCompensation'],'covered earnings base')
+  if(accounts.lifetimeFundingTargetMultiple!=null)within(accounts.lifetimeFundingTargetMultiple,1,3,'lifetime funding target')
+  within(accounts.lifetimeFundingTargetRealDiscountRate??.023,0,.10,'lifetime funding valuation yield')
+  oneOf(accounts.lifetimeFundingTargetBenefitBasis,['fullGuaranteedBenefitAtClaimAge'],'lifetime funding basis')
+  if(accounts.lifetimeFundingTargetAnnualReassessment!==true || accounts.excludeExcessAccountIncomeFromClawback!==true)
+    throw new Error('The account model requires annual funding reassessment and retained excess private income.')
+  oneOf(policy.tax.wageTaxFilingBasis,['joint','individual'],'wage tax filing basis')
+  oneOf(policy.tax.progressiveWageBracketIndexation,['averageWage','cpi'],'wage bracket index')
+  oneOf(policy.assumptions.retirementCareerModel,['representative','synthetic'],'retirement career model')
+  oneOf(policy.assumptions.flatBenefitClaimAdjustment,['actuarial','statutory'],'flat benefit claim adjustment')
+  const minimum=policy.assumptions.minimumQualifyingYears??0
+  within(minimum,0,policy.assumptions.vestingYears,'minimum qualifying years')
+  if(!Number.isInteger(minimum))throw new Error('Minimum qualifying years must be a whole number.')
   oneOf(policy.assumptions.revenueCapBasis, ['totalBalance','primaryBalance','customOverallBalance'], 'revenue cap basis')
   within(policy.assumptions.customRevenueCapBalanceGDP, -0.10, 0.10, 'custom overall budget balance')
   oneOf(policy.tax.wageTaxMode, ['flat', 'progressive'], 'wage tax mode')
   oneOf(policy.tax.adultCreditMode, ['earned', 'universal'], 'adult credit mode')
   oneOf(policy.tax.adultCreditEarningsBase, ['cash', 'compensation'], 'earnings base')
   oneOf(policy.health.pathway, ['purchaseCredits', 'advantageForAll'], 'health coverage pathway')
-  oneOf(policy.health.universalMedicaidOffset, ['acuteOnly', 'full'], 'Medicaid spending offset')
-  oneOf(policy.health.universalPriceCalibration, ['acaMedicare2026', 'legacy'], 'universal price calibration')
+  oneOf(policy.health.universalMedicaidOffset, ['serviceBased', 'acuteOnly', 'full'], 'Medicaid spending offset')
+  oneOf(policy.health.universalPriceCalibration, ['claims2026', 'acaMedicare2026', 'legacy'], 'universal price calibration')
   oneOf(policy.health.universalBenchmark, ['average', 'secondLowest'], 'universal benchmark')
+  within(policy.health.universalNonclaimsShare, 0, 0.30, 'nonclaims share')
+  within(policy.health.universalUnder65UtilizationIncrease, 0, 0.50, 'under-65 utilization increase')
+  within(policy.health.universalSeniorUtilizationIncrease, 0, 0.50, 'senior utilization increase')
+  within(policy.health.universalProviderPriceChange, -0.25, 0.50, 'provider price change')
+  within(policy.health.universalParallelPayerShare, 0, 0.20, 'parallel-payer share')
+  within(policy.health.universalMedicaidLtssShare, 0, 0.60, 'Medicaid LTSS share')
+  within(policy.health.universalMedicaidOtherReserveShare, 0, 0.20, 'Medicaid other reserve')
   within(policy.health.universalBidMultiplier, 0.5, 2, 'gross plan bid multiplier')
   within(policy.health.universalTargetActuarialValue, 0.7, 1, 'standard plan actuarial value')
   within(policy.health.universalSecondLowestBidFactor, 0.5, 1, 'second-lowest bid factor')
@@ -236,6 +277,8 @@ export function parseConfiguration(json: string): SavedConfiguration {
       if (!isLast) previousUpper = band.upperPerAdult as number
       previousRate = band.rate
     }
+    if (policy.tax.matchTopWageRateToBusiness && Math.abs(previousRate-policy.tax.rate)>1e-9)
+      throw new Error('Linked top wage and business tax rates must match.')
   }
   within(policy.dynamic.phaseInYears, 1, 30, 'labor phase-in')
   within(policy.dynamic.capitalPhaseInYears, 1, 30, 'capital phase-in')

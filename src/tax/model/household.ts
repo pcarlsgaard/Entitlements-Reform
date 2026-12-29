@@ -100,7 +100,38 @@ export function calculateAdultCredit(wageBase: number, adults: number, settings:
   return Math.max(0, phaseIn - phaseOut);
 }
 
-export function calculateReformWageTax(wageBase: number, filingStatus: FilingStatus, settings: ReformSettings): number {
+/** A worker-level split of aggregate taxable compensation. Allocate statutory employer
+ * payroll tax by earner, pension/other compensation by cash wage, and the
+ * health contract to its policyholder(s) (or proportional when unspecified).
+ * Returns two individual bases that reconcile exactly to the household base. */
+export function splitTaxableCompensation(
+  primary: number, secondary: number, fica: number, health: number, pension: number,
+  settings: ReformSettings, healthPrimaryShare?: number,
+  priorPrimary=primary, priorSecondary=secondary,
+): [number, number] {
+  const cash = primary + secondary
+  const cashShare = cash > 0 ? primary / cash : 1
+  const payroll=parameters.payroll
+  const employer=(w:number)=>Math.min(Math.max(w,0),payroll.socialSecurityWageCap)*payroll.socialSecurityRateEach+Math.max(w,0)*payroll.medicareRateEach
+  const ficaTotal=employer(priorPrimary)+employer(priorSecondary)
+  const ficaShare=ficaTotal>0?employer(priorPrimary)/ficaTotal:cashShare
+  const hs=healthPrimaryShare??cashShare
+  const taxable=(w:number,p:number,h:number,pen:number)=>w*(1-normalizedPassThroughRate(settings.cashWageExemptionShare))
+    +p*(1-normalizedPassThroughRate(settings.employerSocialInsuranceExemptionShare))
+    +h*(1-normalizedPassThroughRate(settings.employerHealthInsuranceExemptionShare))
+    +pen*(1-normalizedPassThroughRate(settings.employerPensionOtherInsuranceExemptionShare))
+  return [taxable(primary,fica*ficaShare,health*hs,pension*cashShare),
+    taxable(secondary,fica*(1-ficaShare),health*(1-hs),pension*(1-cashShare))]
+}
+
+/** primaryTaxable is required for explicit individual taxation of married workers.
+ * Old joint schedules remain exactly as before. */
+export function calculateReformWageTax(wageBase: number, filingStatus: FilingStatus, settings: ReformSettings, primaryTaxable?:number): number {
+  if(settings.wageTaxFilingBasis==='individual' && filingStatus==='married' && settings.wageTaxMode==='progressive'){
+    if(primaryTaxable===undefined)throw new Error('Individual wage taxation requires each earner’s compensation.')
+    const first=Math.max(0,Math.min(wageBase,primaryTaxable))
+    return calculateReformWageTax(first,'single',settings)+calculateReformWageTax(wageBase-first,'single',settings)
+  }
   if (settings.wageTaxMode === 'flat') return wageBase * settings.rate;
   const adults = filingStatus === 'married' ? 2 : 1;
   if (settings.progressiveWageBrackets?.length) return wageBracketTax(wageBase, adults, settings.progressiveWageBrackets);
@@ -155,7 +186,7 @@ function totalTaxAtWage(input: HouseholdInput, settings: ReformSettings, passThr
   const retainedTaxBeforeCredits = (settings.replacedTaxes.individualIncome ? 0 : current.incomeTaxBeforeCredits)
     + (payrollIsReplaced ? 0 : current.employeePayrollTax + current.employerPayrollTax);
   const retainedTaxCredits = settings.replacedTaxes.individualIncome ? 0 : taxCredits(current);
-  const reform = calculateReformWageTax(taxableWageBase, input.filingStatus, settings)
+  const reform = calculateReformWageTax(taxableWageBase, input.filingStatus, settings, splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,0,0,settings)[0])
     + retainedTaxBeforeCredits - reformCredits - retainedTaxCredits;
   return { current: current.totalFederalTax, reform, employerComp };
 }
@@ -195,7 +226,7 @@ export function calculateHousehold(input: HouseholdInput, settings: ReformSettin
   const totalReformCredit = adultCredit + childCredit;
   const currentPreCreditTaxLiability = preCreditTaxLiability(current);
   const currentTaxCredits = taxCredits(current);
-  const reformTaxBeforeCredits = calculateReformWageTax(taxableWageBase, normalized.filingStatus, settings);
+  const reformTaxBeforeCredits = calculateReformWageTax(taxableWageBase, normalized.filingStatus, settings, splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,0,0,settings)[0]);
   const retainedCurrentTaxBeforeCredits = (settings.replacedTaxes.individualIncome ? 0 : current.incomeTaxBeforeCredits)
     + (payrollIsReplaced ? 0 : current.employeePayrollTax + current.employerPayrollTax);
   const retainedCurrentTaxCredits = settings.replacedTaxes.individualIncome ? 0 : currentTaxCredits;

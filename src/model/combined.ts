@@ -1,3 +1,4 @@
+import { retainedMedicaidBillions } from './budget'
 import { currentLawRevenueGDP, replacedRevenueDriftGDP } from './revenueBaseline'
 import { taxRevenueChangePath, realGDPPerCapitaGrowthFactor } from './taxProjection'
 import type { TaxIndexingMode } from './taxProjection'
@@ -13,7 +14,7 @@ import type { HouseholdInput, ReformSettings } from '../tax/model/types'
 import { currentLawRetirementAge, defaultAssumptions } from './defaults'
 import { simulate } from './simulate'
 import { universalHealthForYear } from './universalHealth'
-import { defaultPersonalAccountSettings, projectAccountReform } from './personalAccountReform'
+import { defaultPersonalAccountSettings, projectAccountReform, usesCappedCareerAccounts } from './personalAccountReform'
 import type { PersonalAccountSettings } from './personalAccountReform'
 import type { BenefitPolicySelection, FiscalBridge } from './simulate'
 import {
@@ -139,6 +140,8 @@ export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexi
     ? { ...policy.benefits, medicareReform: false } : policy.benefits
   const assumptions: ModelAssumptions = {
     ...policy.assumptions,
+    retirementCareerModel:policy.personalAccounts.enabled&&usesCappedCareerAccounts(policy.personalAccounts)
+      ? 'synthetic' : policy.assumptions.retirementCareerModel,
     fullRetirementAge: effectiveBenefits.socialSecurityReform
       ? policy.assumptions.fullRetirementAge : currentLawRetirementAge,
     medicareEligibilityAge: effectiveBenefits.medicareReform
@@ -157,7 +160,7 @@ export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexi
     socialSecurityBenefitCap2026: null,
   }
   const accountRows = policy.benefits.socialSecurityReform && policy.personalAccounts.enabled
-    ? projectAccountReform(assumptions,policy.personalAccounts,policy.baselineMode) : []
+    ? projectAccountReform(assumptions,policy.personalAccounts,policy.baselineMode,policy.tax) : []
   const accountsByYear = new Map(accountRows.map(row=>[row.year,row]))
   const personalAccountFiscalBridge: Partial<FiscalBridge> = accountRows.length?{
     socialSecurityRetirementPublicTopupBillionsForYear:(year)=>accountsByYear.get(year)?.federalTopupsBillions??0,
@@ -189,7 +192,7 @@ export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexi
     medicaidMarketplaceSavingsGDP: policy.taxEnabled && !universalActive ? health.estimatedExistingAptcSavingsBillions / tax.gdp : 0,
     ...(universalOutlay ? {
       universalHealthPremiumSupportBillionsForYear: universalOutlay,
-      retainUniversalMedicaid: policy.health.universalMedicaidOffset !== 'full',
+      retainedUniversalMedicaidBillionsForYear: (year: number) => retainedMedicaidBillions(year, assumptions, policy.health),
     } : {}),
   }
   const defenseNominalGrowth = policy.spendingEnabled

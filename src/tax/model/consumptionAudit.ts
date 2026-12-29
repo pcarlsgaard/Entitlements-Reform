@@ -12,7 +12,7 @@ import esiJson from '../data/health_esi_2025.json'
 import laborJson from '../data/labor_response_microdata_2025.json'
 import microJson from '../data/microdata_2025.json'
 import baselineJson from '../data/baseline_2025.json'
-import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax } from './household'
+import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax, splitTaxableCompensation } from './household'
 import { calculateChildCredit } from './childCredits'
 import { acaPremiumTaxCredit2026, greaterOfAcaUniversal } from './aca2026'
 import { universalHealthForYear } from '../../model/universalHealth'
@@ -27,7 +27,7 @@ type Row = {
   p: number; s: number; w: number; weight: number;
   adults: number; eligibleAdults: number; children: number; under6: number;
   premium: number; benchmark2024: number; employerContribution: number; healthWage: number;
-  coveredPeople: number; coveredAdults: number; tier: number; ageBand: number;
+  coveredPeople: number; coveredAdults: number; policyholderWorkers?:number; tier: number; ageBand: number;
   coverage: Coverage; quintile: number;
 }
 type Observation = Row & {
@@ -177,7 +177,7 @@ function prepared(h: HealthPolicySettings): { rows: Row[]; excluded: number } {
     rows.push({p,s,w,weight,adults:a,eligibleAdults:r[3]!,children:r[4]!,under6:0,
       premium:active?r[7]!:0,benchmark2024:active?r[9]!:0,employerContribution:active?r[8]!:0,
       healthWage:active?allocatedHealthWage(r,h):0,
-      coveredPeople:active?r[5]!:0,coveredAdults:active?r[6]!:0,
+      coveredPeople:active?r[5]!:0,coveredAdults:active?r[6]!:0,policyholderWorkers:active?r[14]!:0,
       tier:r[16]!,ageBand:r[17]!,coverage:dependent?'dependent':'policyholder',quintile:0})
   }
   return {rows,excluded}
@@ -210,7 +210,9 @@ function sampleOutcome(row:Row,t:ReformSettings,h:HealthPolicySettings,accounts:
   const pension=row.w*PENSION_PER_CASH
   const reformComp=row.w+fica+healthComp+pension
   const taxableComp=reformTaxBase(row.w,fica,healthComp,pension,t)
-  const reformWageTax=calculateReformWageTax(taxableComp,status,t)
+  const healthPrimaryShare=row.coverage==='policyholder' && (row.policyholderWorkers??0)>=2 && row.s>0?.5:1
+  const [taxablePrimary,taxableSecondary]=splitTaxableCompensation(row.p,row.s,fica,healthComp,pension,t,healthPrimaryShare,pastPrimary,pastSecondary)
+  const reformWageTax=calculateReformWageTax(taxableComp,status,t,taxablePrimary)
   const creditBase=t.adultCreditEarningsBase==='cash'
     ? row.w+fica+healthWageCash:reformComp
   const adultCredit=calculateAdultCredit(creditBase,row.eligibleAdults,t)
@@ -256,9 +258,11 @@ function sampleOutcome(row:Row,t:ReformSettings,h:HealthPolicySettings,accounts:
   const ficaS=fica*(safeEmployerTotal>0?employerS/safeEmployerTotal:0)
   // New mandatory saving is modeled on covered worker compensation; existing
   // pensions and earlier retirement contributions remain additional.
+  const savingsCap=accounts.coveredEarningsCap2026??SSA_CAP_2026
+  const taxableSavings=accounts.coveredEarningsBase==='taxableCompensation'
   const mandatory=accounts.enabled?Math.max(0,accounts.requiredContributionRate)*(
-    Math.min(SSA_CAP_2026,Math.max(0,row.p+ficaP+healthWageCash))
-    +Math.min(SSA_CAP_2026,Math.max(0,row.s+ficaS))
+    Math.min(savingsCap,Math.max(0,taxableSavings?taxablePrimary:row.p+ficaP+healthWageCash))
+    +Math.min(savingsCap,Math.max(0,taxableSavings?taxableSecondary:row.s+ficaS))
   ):0
   const rothChange=-mandatory
   return {...row,previous,change:taxChange+healthChange+rothChange,

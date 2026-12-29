@@ -46,6 +46,10 @@ export interface AdultCreditAudit {
 export interface ReformSettings {
   rate: number;
   wageTaxMode: WageTaxMode;
+  /** Joint income splitting by default; individual uses each worker's taxable compensation. */
+  wageTaxFilingBasis?: 'joint' | 'individual';
+  progressiveWageBracketIndexation?: 'cpi' | 'averageWage';
+  matchTopWageRateToBusiness?: boolean;
   /** Configurable 3-5 statutory wage rates; null retains the original progressive schedule. */
   progressiveWageBrackets?: WageBracket[] | null;
   progressiveZeroBracketPerAdult: number;

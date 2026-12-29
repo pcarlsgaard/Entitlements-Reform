@@ -16,7 +16,7 @@ export function indexedTaxSettings(
   realWageFactor: number,
   indexingMode: TaxIndexingMode = 'cpi',
 ): ReformSettings {
-  const wageIndexBrackets = indexingMode === 'wageBrackets' || indexingMode === 'wageBoth'
+  const wageIndexBrackets = tax.progressiveWageBracketIndexation === 'averageWage' || indexingMode === 'wageBrackets' || indexingMode === 'wageBoth'
   const wageIndexCredits = indexingMode === 'wageCredits' || indexingMode === 'wageBoth'
   const bracketDollar = (value: number) => value / (wageIndexBrackets ? 1 : realWageFactor)
   const creditDollar = (value: number) => value / (wageIndexCredits ? 1 : realWageFactor)

@@ -4,8 +4,9 @@ import baseline2025 from '../data/baseline_2025.json';
 import { defaultAssumptions } from '../../model/defaults';
 import { universalHealthForYear } from '../../model/universalHealth';
 import { acaApplicableRate2026, acaPremiumTaxCredit2026, greaterOfAcaUniversal } from './aca2026';
-import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax } from './household';
+import { calculateAdultCredit, calculateCurrentLaw, calculateReformWageTax, splitTaxableCompensation } from './household';
 import { calculateMacro } from './macro';
+import { calculateChildCredit } from './childCredits';
 import type { FilingStatus, HouseholdInput, ReformSettings, TaxBreakdown } from './types';
 
 export type HealthRedistributionRule = 'nationalEqual' | 'employerCellEqual' | 'ownContribution';
@@ -18,7 +19,20 @@ export type UniversalBenchmark = 'average' | 'secondLowest';
 export interface HealthPolicySettings {
   pathway: HealthPathway;
   universalBenchmark: UniversalBenchmark;
-  universalPriceCalibration: 'acaMedicare2026' | 'legacy';
+  universalPriceCalibration: 'claims2026' | 'acaMedicare2026' | 'legacy';
+  /** Share of premiums not paid as medical claims (administration, margins, etc.). */
+  universalNonclaimsShare: number;
+  /** Opening increase in medical utilization relative to current-law PHC. */
+  universalUnder65UtilizationIncrease: number;
+  universalSeniorUtilizationIncrease: number;
+  /** Change in provider prices relative to the existing all-payer price mix. */
+  universalProviderPriceChange: number;
+  /** Covered costs already financed by continuing parallel programs (VA, DoD, etc.). */
+  universalParallelPayerShare: number;
+  /** All-payer Medicaid benefit share for institutional and community LTSS. */
+  universalMedicaidLtssShare: number;
+  /** Extra share of standalone federal Medicaid for uncovered benefits/administration. */
+  universalMedicaidOtherReserveShare: number;
   /** Sensitivity multiplier on premium references derived from existing health cost engines. */
   universalBidMultiplier: number;
   /** Standardized all-age benefit AV sensitivity; under-65 HIPM Silver starts at 70% AV.
@@ -32,7 +46,7 @@ export interface HealthPolicySettings {
   universalBidRealGrowth: number;
   /** Annual real growth in member contributions beyond CPI; independent of plan costs. */
   universalMemberPremiumRealGrowth: number;
-  universalMedicaidOffset: 'acuteOnly' | 'full';
+  universalMedicaidOffset: 'serviceBased' | 'acuteOnly' | 'full';
   /** Supplemental federal payment for essential rural capacity; separate from the bid. */
   universalRuralSupportBillions2026: number;
   adultHealthCredit: number;
@@ -287,14 +301,21 @@ export function nonelderlySilverBenchmarkPerPerson2024(): {
 export const defaultHealthPolicySettings: HealthPolicySettings = {
   pathway: 'purchaseCredits',
   universalBenchmark: 'secondLowest',
-  universalPriceCalibration: 'acaMedicare2026',
+  universalPriceCalibration: 'claims2026',
+  universalNonclaimsShare: 0.12,
+  universalUnder65UtilizationIncrease: 0.10,
+  universalSeniorUtilizationIncrease: 0.02,
+  universalProviderPriceChange: 0,
+  universalParallelPayerShare: 0.04,
+  universalMedicaidLtssShare: 0.30,
+  universalMedicaidOtherReserveShare: 0.02,
   universalBidMultiplier: 1,
   universalTargetActuarialValue: 0.90,
   universalSecondLowestBidFactor: 1,
   universalMemberPremiumMonthly2026: 202.90,
   universalBidRealGrowth: 0.018,
   universalMemberPremiumRealGrowth: 0,
-  universalMedicaidOffset: 'acuteOnly',
+  universalMedicaidOffset: 'serviceBased',
   universalRuralSupportBillions2026: 70,  adultHealthCredit: 3250,
   childHealthCredit: 750,
   uninsuredTakeUpRate: 0.15,
@@ -423,9 +444,11 @@ function calculateCell(
   const reformGrossResources = cashWage + employerFicaPassThrough + taxableHealthCompensation;
   const taxableWage = taxableReformWage(cashWage, employerFicaPassThrough, taxableHealthCompensation, settings);
   const taxableWageWithoutHealth = taxableReformWage(cashWage, employerFicaPassThrough, 0, settings);
-  const reformWageTax = calculateReformWageTax(taxableWage, filingStatus(cell), settings);
+  const healthPrimaryShare=cell.policyholderWorkers>=2 && secondaryWage>0 ? .5 : 1;
+  const primaryTaxable=splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,taxableHealthCompensation,0,settings,healthPrimaryShare,currentPrimaryWage,currentSecondaryWage)[0];
+  const reformWageTax = calculateReformWageTax(taxableWage, filingStatus(cell), settings,primaryTaxable);
   const reformWageTaxWithoutHealth = calculateReformWageTax(
-    taxableWageWithoutHealth, filingStatus(cell), settings,
+    taxableWageWithoutHealth, filingStatus(cell), settings,splitTaxableCompensation(primaryWage,secondaryWage,employerFicaPassThrough,0,0,settings,healthPrimaryShare,currentPrimaryWage,currentSecondaryWage)[0],
   );
   const retainedPreCreditTax = (settings.replacedTaxes.individualIncome ? 0 : reformCurrentTax.incomeTaxBeforeCredits)
     + (payrollIsReplaced ? 0 : reformCurrentTax.employeePayrollTax);
@@ -435,7 +458,7 @@ function calculateCell(
       ? cashWage + employerFicaPassThrough + healthWage : reformGrossResources,
     cell.creditAdults, settings,
   );
-  const childCredit = cell.children * settings.childCredit;
+  const childCredit = calculateChildCredit(reformGrossResources,cell.children,0,settings);
   // The ESI snapshot is a tax-unit sample, not a national insurance roster.
   // Bill once on the in-unit policyholder's covered contract; outside-tax-unit
   // dependents are not separately billed. Other populations are scored in the

@@ -80,8 +80,8 @@ function WageBracketEditor({ tax, update }: {
     })} />
     {bands ? <>
       <small>Wage rates: <strong>{bands.map(band => pct(band.rate,1)).join(' / ')}</strong>.
-        Boundaries: {bands.slice(0,-1).map(band => '$' + (band.upperPerAdult ?? 0).toLocaleString()).join(' · ')} per adult.
-        The top business cash-flow rate is controlled separately. The earned adult-credit phase-in
+        Boundaries: {bands.slice(0,-1).map(band => '$' + (band.upperPerAdult ?? 0).toLocaleString()).join(' · ')} per {tax.wageTaxFilingBasis==='individual'?'worker':'filing adult'}.
+        {tax.matchTopWageRateToBusiness?'Top wage and business rates are linked.':'The top business cash-flow rate is controlled separately.'} The earned adult-credit phase-in
         reduces the effective initial marginal rate by its phase-in rate while active.
         {bands.length === 5 ? ' At a 7.5% wage rate and 10% credit phase-in, the initial effective marginal rate is −2.5%.' : ''}
       </small>
@@ -91,9 +91,9 @@ function WageBracketEditor({ tax, update }: {
           const priorCeiling = i === 0 ? 0 : bands[i-1]!.upperPerAdult ?? 0
           const nextCeiling = i < bands.length-2 ? bands[i+1]!.upperPerAdult ?? 1_000_000 : 1_000_000
           return <div key={i}>
-            <NumberField label={`Wage rate · band ${i+1}`} value={Math.round(band.rate * 1000)/10}
+            <NumberField label={`Wage rate · band ${i+1}`} value={Math.round(band.rate * 10000)/100}
               min={i === 0 ? 0 : bands[i-1]!.rate*100}
-              max={last ? 70 : bands[i+1]!.rate*100} step={0.5} suffix="%"
+              max={last ? 70 : bands[i+1]!.rate*100} step={0.05} suffix="%"
               onChange={rate => changeBand(i,'rate',rate/100)} />
             {!last && <NumberField label={`Upper wage boundary · band ${i+1} / adult`}
               value={band.upperPerAdult ?? 0} min={priorCeiling+1000}
@@ -129,7 +129,17 @@ export default function CombinedGame() {
   const consumptionAudit = useMemo(() => tab === 'tax' && deferred.taxEnabled
     ? calculateConsumptionAudit(deferred.tax, deferred.health, deferred.personalAccounts)
     : null, [tab, deferred.taxEnabled, deferred.tax, deferred.health, deferred.personalAccounts])
-  const setTax = (patch: Partial<ReformSettings>) => setPolicy(p => ({ ...p, tax: { ...p.tax, ...patch } }))
+  const setTax = (patch: Partial<ReformSettings>) => setPolicy(p => {
+    const tax={...p.tax,...patch}
+    if(tax.matchTopWageRateToBusiness&&tax.progressiveWageBrackets?.length){
+      if(patch.rate!==undefined||patch.matchTopWageRateToBusiness===true){
+        const bands=tax.progressiveWageBrackets
+        if(tax.rate<(bands.at(-2)?.rate??0))tax.rate=bands.at(-2)?.rate??tax.rate
+        tax.progressiveWageBrackets=bands.map((b,i)=>i===bands.length-1?{...b,rate:tax.rate}:b)
+      }else if(patch.progressiveWageBrackets)tax.rate=tax.progressiveWageBrackets.at(-1)!.rate
+    }
+    return {...p,tax}
+  })
   const setHealth = (patch: Partial<HealthPolicySettings>) => setPolicy(p => ({ ...p, health: { ...p.health, ...patch } }))
   const setA = (patch: Partial<ModelAssumptions>) => setPolicy(p => ({ ...p, assumptions: { ...p.assumptions, ...patch } }))
   const setDynamic = (patch: Partial<CombinedPolicy['dynamic']>) => setPolicy(p => ({ ...p, dynamic: { ...p.dynamic, ...patch } }))
@@ -318,6 +328,9 @@ export default function CombinedGame() {
           {numT('rate',t.wageTaxMode === 'progressive' && t.progressiveWageBrackets
               ? 'Business cash-flow rate' : 'Business and top wage rate',100,0,70,.5,'%')}
           {t.wageTaxMode === 'progressive' && <>
+            <Select label="Tax schedule filing basis" value={t.wageTaxFilingBasis??'joint'} options={[{value:'joint',label:'Joint income splitting'},{value:'individual',label:'Individual worker compensation'}]} onChange={v=>setTax({wageTaxFilingBasis:v as 'joint'|'individual'})} />
+            <Select label="Wage bracket index" value={t.progressiveWageBracketIndexation??'cpi'} options={[{value:'cpi',label:'CPI'},{value:'averageWage',label:'National average wage'}]} onChange={v=>setTax({progressiveWageBracketIndexation:v as 'cpi'|'averageWage'})} />
+            <Toggle label="Match top wage rate to DBCFT" checked={t.matchTopWageRateToBusiness??false} onChange={v=>setTax({matchTopWageRateToBusiness:v})}/>
             <WageBracketEditor tax={t} update={setTax} />
             {!t.progressiveWageBrackets && <>
               {numT('progressiveZeroBracketPerAdult','Middle bracket starts / adult',1,0,250000,1000,'$')}
@@ -412,6 +425,9 @@ export default function CombinedGame() {
             {numA('benefitPhaseInYears','Cohort transition',1,1,70,1,'years')}
             {numA('fullRetirementAge','Flat-benefit reference age',1,62,80,1,'years', 'The cohort blend is locked at this reference age. Claiming earlier or later adjusts the flat component actuarially.')}
             {numA('vestingYears','Credited years for full flat benefit',1,1,60,1,'years')}
+            {numA('minimumQualifyingYears','Minimum credited years for flat benefit',1,0,a.vestingYears,1,'years')}
+            <Select label="Flat benefit claiming adjustment" value={a.flatBenefitClaimAdjustment??'actuarial'} options={[{value:'actuarial',label:'Actuarial equivalence'},{value:'statutory',label:'Statutory early / delayed claim schedule'}]} onChange={v=>setA({flatBenefitClaimAdjustment:v as 'actuarial'|'statutory'})}/>
+            <Select label="Working-career distribution" value={a.retirementCareerModel??'representative'} options={[{value:'representative',label:'Representative career'},{value:'synthetic',label:'Synthetic discontinuous careers (320 paths)'}]} onChange={v=>setA({retirementCareerModel:v as 'representative'|'synthetic'})}/>
             {numA('qualifyingEarnings2026','Earnings for one credited year',1,1,100000,100,'$', '2026 dollars, CPI indexed. Half this earnings level earns half a year; maximum one credit-year per year.')}
             {numA('averageWorkingYears','Representative years worked',1,0,60,.5,'years')}
             {numA('averageAnnualEarnings2026','Representative annual earnings',1,0,1000000,1000,'$', 'Illustrative aggregate work record, not an estimated national distribution. Household records are editable separately.')}
@@ -453,11 +469,27 @@ export default function CombinedGame() {
               min={0} max={25} step={0.25} suffix="%" onChange={n=>setPersonalAccounts({requiredContributionRate:n/100})} />
             <NumberField label="Average gross real investment return" value={Math.round(policy.personalAccounts.expectedRealReturn*10000)/100}
               min={0} max={12} step={0.25} suffix="%" onChange={n=>setPersonalAccounts({expectedRealReturn:n/100})} />
+            <Toggle label="Limit covered earnings per worker" checked={policy.personalAccounts.coveredEarningsCap2026!=null}
+              onChange={v=>setPersonalAccounts({coveredEarningsCap2026:v?80000:null})}/>
+            {policy.personalAccounts.coveredEarningsCap2026!=null && <>
+              <NumberField label="Annual earnings cap (2026 dollars)" value={policy.personalAccounts.coveredEarningsCap2026} min={0} max={1000000} step={1000} suffix="$" onChange={n=>setPersonalAccounts({coveredEarningsCap2026:n})}/>
+              <Select label="Earnings cap index" value={policy.personalAccounts.coveredEarningsCapIndexation??'averageWage'} options={[{value:'averageWage',label:'National average wage'},{value:'cpi',label:'CPI'}]} onChange={v=>setPersonalAccounts({coveredEarningsCapIndexation:v as 'averageWage'|'cpi'})}/>
+              <Select label="Covered earnings" value={policy.personalAccounts.coveredEarningsBase??'cashWage'} options={[{value:'cashWage',label:'Cash wages'},{value:'taxableCompensation',label:'Same taxable compensation as wage X-tax'}]} onChange={v=>setPersonalAccounts({coveredEarningsBase:v as 'cashWage'|'taxableCompensation'})}/>
+            </>}
+            <Toggle label="Stop compulsory contributions at lifetime funding target" checked={policy.personalAccounts.lifetimeFundingTargetMultiple!=null}
+              onChange={v=>setPersonalAccounts({lifetimeFundingTargetMultiple:v?1.10:null})}/>
+            {policy.personalAccounts.lifetimeFundingTargetMultiple!=null && <>
+              <NumberField label="Projected fully funded guarantee target" value={Math.round(policy.personalAccounts.lifetimeFundingTargetMultiple*100)} min={100} max={300} step={5} suffix="%" onChange={n=>setPersonalAccounts({lifetimeFundingTargetMultiple:n/100})}/>
+              <NumberField label="Real funding valuation yield" value={(policy.personalAccounts.lifetimeFundingTargetRealDiscountRate??.023)*100} min={0} max={10} step={.1} suffix="%" onChange={n=>setPersonalAccounts({lifetimeFundingTargetRealDiscountRate:n/100})}/>
+            </>}
             <NumberField label="Government 1:1 match cap / worker / year (2026 dollars)"
               value={policy.personalAccounts.governmentMatchCap2026} min={0} max={25000} step={250} suffix="$"
               onChange={n=>setPersonalAccounts({governmentMatchCap2026:n})} />
           </fieldset>
-          <small>Default: 6.5% mandatory saving, 4% gross real return, and no federal match.
+          {policy.personalAccounts.coveredEarningsCap2026!=null && <p>Maximum required annual deposit at enactment: <strong>${(policy.personalAccounts.requiredContributionRate*policy.personalAccounts.coveredEarningsCap2026).toLocaleString()}</strong>. {t.wageTaxFilingBasis==='individual'&&t.progressiveWageBracketIndexation==='averageWage'&&t.progressiveWageBrackets?.[0]?.upperPerAdult===policy.personalAccounts.coveredEarningsCap2026&&policy.personalAccounts.coveredEarningsCapIndexation==='averageWage'?'First wage bracket and savings cap share the same wage index.':'The savings cap and first wage bracket are independently configured.'}</p>}
+          {score.accountsByYear.get(2095)?.noTopupShare!==undefined&&<p>2095: <strong>{pct(score.accountsByYear.get(2095)!.noTopupShare!,1)}</strong> of eligible retirees need no public top-up; annual residual public benefits {USD}{realBillions(score.accountsByYear.get(2095)!.federalTopupsBillions,2095).toFixed(0)}B in 2026 dollars.</p>}
+          <small>Legacy default: 6.5% mandatory saving, 4% gross real return, and no federal match.
+            Capped accounts use 320 synthetic wage/working-career paths with no pre-enactment assets and no inferred historical account balances; the funding threshold is re-tested each year, and savings resume if underfunded. The cross-sectional consumption audit applies the earnings cap but cannot infer existing balances. Household example earnings omit unobserved employer health/pension benefits.
             Contribution begins in 2026 without assumed past assets. Match is 1:1 up to the selected
             annual private contribution amount, capped in CPI-indexed dollars. Asset fees are 0.25%
             annually; retirement balances buy CPI-indexed annuities using a 2.3% real pricing yield.
@@ -537,7 +569,9 @@ export default function CombinedGame() {
             </table></div>
             <small>Member premiums and government premium support together fund the benchmark.
               At {pct(deferred.health.universalTargetActuarialValue, 0)} actuarial value, estimated
-              out-of-pocket spending uses the gross benchmark premium as a proxy for plan-paid claims.
+              out-of-pocket spending is {deferred.health.universalPriceCalibration === 'claims2026'
+                ? 'calculated from allowed medical spending after separating nonclaims costs.'
+                : 'estimated using the gross benchmark premium as a proxy for plan-paid claims.'}
               The estimate includes any administrative costs embedded in premiums and excludes rural
               support, retained Medicaid spending, and services outside the benchmark.</small>
           </section>

@@ -1,5 +1,7 @@
 import baseline from '../data/baseline_2025.json';
 import microdataJson from '../data/microdata_2025.json';
+import laborData from '../data/labor_response_microdata_2025.json';
+import { calculateReformWageTax } from './household';
 import { wageBracketTax } from './wageBrackets';
 import type {
   AdultCreditAudit,
@@ -217,6 +219,29 @@ export function calculateMicrodataScore(settings: ReformSettings): MicrodataScor
     + baseline.compensationComponents.employerPensionAndOtherInsurance
       * share(settings.employerPensionOtherInsuranceExemptionShare);
   const taxableCompensationBase = grossCompensationBase - exemptCompensationBase;
+  if(settings.wageTaxMode==='progressive' && settings.wageTaxFilingBasis==='individual'){
+    // Labor snapshot contains primary and secondary earnings; calibrate its
+    // total to the same BEA taxable-compensation base as the pooled CPS cells.
+    const taxableFactor = taxableCompensationBase*1e9 /
+      laborData.distribution.reduce((sum,row)=>sum+(row[0]!+row[1]!)*row[6]!,0)
+    progressiveBaseDollars=0
+    progressiveMiddleBaseDollars=0
+    progressiveIntermediateBaseDollars=0
+    progressiveTopBaseDollars=0
+    for(const row of laborData.distribution){
+      const w1=row[0]!*taxableFactor,w2=row[1]!*taxableFactor
+      progressiveBaseDollars+=row[6]!*(calculateReformWageTax(w1,'single',settings)
+        +calculateReformWageTax(w2,'single',settings))/Math.max(settings.rate,1e-12)
+      if(!settings.progressiveWageBrackets?.length){
+        for(const wage of [w1,w2]){
+          const [middle,intermediate,top]=progressiveBases(wage,1,settings)
+          progressiveMiddleBaseDollars+=row[6]!*middle
+          progressiveIntermediateBaseDollars+=row[6]!*intermediate
+          progressiveTopBaseDollars+=row[6]!*top
+        }
+      }
+    }
+  }
   const adultCreditStatutoryCost = statutoryAdultCreditDollars / 1e9;
   const adultCreditCost = adultCreditStatutoryCost * share(settings.adultCreditTakeUpRate);
   const totalAdultsMillions = totalAdults / 1e6;

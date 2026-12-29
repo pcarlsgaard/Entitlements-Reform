@@ -132,6 +132,9 @@ export function calculateMacro(settings: ReformSettings, adjustment: MacroAdjust
 export const defaultSettings: ReformSettings = {
   rate: 0.30,
   wageTaxMode: 'flat',
+  wageTaxFilingBasis: 'joint',
+  progressiveWageBracketIndexation: 'cpi',
+  matchTopWageRateToBusiness: false,
   progressiveZeroBracketPerAdult: 30000,
   progressiveTopBracketPerAdult: 100000,
   progressiveMiddleRate: 0.15,

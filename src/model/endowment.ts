@@ -1,6 +1,6 @@
 import { medicareForYear, medicarePremiumSupportShare, premiumSupportPerPersonNominal } from './medicare'
 import { projectedSurvival } from './demographics'
-import { actuarialClaimFactor, representativeWorkCredits, workCreditFraction } from './claiming'
+import { flatClaimFactor, cohortWorkCreditFraction } from './claiming'
 import {
   fullyPrefundsMedicare,
   fullyPrefundsSocialSecurity,
@@ -55,8 +55,8 @@ export function calculateEndowmentPerPerson(
     ) / (1 + assumptions.inflation) ** (paymentYear - assumptions.reformYear)
     socialSecurityPV +=
       (survival * realFlatPayment * ssFlatShare *
-        actuarialClaimFactor(fundingYear - fundingAge, assumptions.socialSecurityClaimAge, assumptions) *
-        workCreditFraction(representativeWorkCredits(assumptions), assumptions)) /
+        flatClaimFactor(fundingYear - fundingAge, assumptions.socialSecurityClaimAge, assumptions) *
+        cohortWorkCreditFraction(assumptions,assumptions.socialSecurityClaimAge)) /
       discount
   }
 

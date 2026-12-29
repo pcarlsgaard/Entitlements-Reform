@@ -1,14 +1,15 @@
 import { currentLawDeliveryShares } from './currentLaw'
 import { defaultAssumptions } from './defaults'
-import { accountAnnuityFactor, accountBalanceAtClaim, personalAccountYearlyMatch } from './personalAccountReform'
+import { accountAnnuityFactor, accountBalanceAtClaim, personalAccountYearlyMatch, usesCappedCareerAccounts, cappedAccountSchedule } from './personalAccountReform'
 import { flatBenefitReal, legacySocialSecurityBenefitNominal, socialSecurityBenefitShares } from './socialSecurity'
-import { annualWorkCredit, actuarialClaimFactor, currentLawClaimFactor, workCreditFraction } from './claiming'
+import { annualWorkCredit, flatClaimFactor, currentLawClaimFactor, workCreditFraction } from './claiming'
 import { premiumSupportPerPersonNominal } from './medicare'
 import { universalHealthForYear } from './universalHealth'
 import { nominalGDPBillionsForYear } from './budget'
 import { individualNominalEarnings, individualScheduledSocialSecurity } from './individualEarnings'
 import type { IndividualWageScenario } from './individualEarnings'
-import { projectedTaxableMaximum } from './ssaScaledWorkers'
+import { projectedTaxableMaximum,nationalAverageWageIndex } from './ssaScaledWorkers'
+import { calculateCurrentLaw,splitTaxableCompensation } from '../tax/model/household'
 import { calculateTransferAnalysis } from '../tax/model/transfers'
 import type { TransferHouseholdInput, TransferProgramId, TransferProgramResult } from '../tax/model/types'
 import type { CombinedPolicy } from './combined'
@@ -95,7 +96,7 @@ function annualSocialSecurity(simulation: SimulationResult, year: number, age: n
     reform ? 'reform' : 'currentLaw',
   ) * currentLawClaimFactor(claimAgeForAdjustment) * shares.legacyShare * factor * delivery
   const flat = flatBenefitReal(year, a) * inflation * shares.flatShare *
-    actuarialClaimFactor(birthYear, chosenAge, a) * workCreditFraction(credits, a)
+    flatClaimFactor(birthYear, chosenAge, a) * workCreditFraction(credits, a)
   const cap = reform && a.socialSecurityBenefitCap2026 !== null ? a.socialSecurityBenefitCap2026 * inflation : Infinity
   return Math.min(legacy + flat, cap)
 }
@@ -226,7 +227,16 @@ export function scoreExampleHousehold(profile: ExampleHousehold, year: number, p
     receives: profile.receives,
     manualAnnualBenefits: profile.manualAnnualBenefits2026,
   }
-  const analysis = calculateTransferAnalysis(householdInput, policy.tax, policy.transfers)
+  // Example household amounts are expressed in 2026 purchasing power.
+  // AWI-indexed tax thresholds grow by the real AWI, credits remain CPI-indexed.
+  const realAWI=nationalAverageWageIndex(year,policy.assumptions)/nationalAverageWageIndex(2026,policy.assumptions)/inflationFactor
+  const t=policy.tax
+  const householdTax=t.progressiveWageBracketIndexation==='averageWage'?{...t,
+    progressiveWageBrackets:t.progressiveWageBrackets?.map(b=>({...b,upperPerAdult:b.upperPerAdult==null?null:b.upperPerAdult*realAWI})),
+    progressiveZeroBracketPerAdult:t.progressiveZeroBracketPerAdult*realAWI,
+    progressiveIntermediateStartPerAdult:t.progressiveIntermediateStartPerAdult==null?null:t.progressiveIntermediateStartPerAdult*realAWI,
+    progressiveTopBracketPerAdult:t.progressiveTopBracketPerAdult*realAWI}:t
+  const analysis = calculateTransferAnalysis(householdInput, householdTax, policy.transfers)
   const taxCashChange = policy.taxEnabled ?
     (analysis.reformRetained.annual - analysis.currentLaw.annual) * inflationFactor : 0
   const cashTransfers = analysis.programs.filter(row => row.program.kind !== 'in_kind')
@@ -247,12 +257,25 @@ export function scoreExampleHousehold(profile: ExampleHousehold, year: number, p
     return Math.min(projectedTaxableMaximum(at,policy.assumptions),
       annualCashWage(worker,at))*privatePolicy.requiredContributionRate
   }
+  const capped=usesCappedCareerAccounts(privatePolicy)
+  // The example tax ledger models cash and passed-through FICA; it does not
+  // impute unseen employer pension or health premiums. Apply the same base
+  // to its private savings. The national audit includes those benefits.
+  const accountEarnings=(worker:number,at:number)=>{
+    const cash=annualCashWage(worker,at)
+    if(privatePolicy.coveredEarningsBase!=='taxableCompensation'||!policy.taxEnabled)return cash
+    const cpi=(1+policy.assumptions.inflation)**(at-2026)
+    const p=annualCashWage(0,at)/cpi,s=profile.filingStatus==='married'?annualCashWage(1,at)/cpi:0
+    const fica=policy.tax.replacedTaxes.payroll?calculateCurrentLaw({filingStatus:profile.filingStatus,children:0,cashWage:p,secondaryCashWage:s}).employerPayrollTax*policy.health.employerFicaPassThroughRate:0
+    return splitTaxableCompensation(p,s,fica,0,0,policy.tax)[worker]!*cpi
+  }
   const adults = ages.map((age, index) => {
     const chosen = index === 0 ? profile.primaryClaimAge : profile.spouseClaimAge
     const claim = chosen ?? combined.assumptions.socialSecurityClaimAge
     const credits = householdWorkCredits(profile, index, claim, policy)
     const birthYear=policy.assumptions.reformYear-(index===0?profile.primaryAge2026:profile.spouseAge2026)
-    const accountBalance=privatePolicy.enabled
+    const schedule=capped?cappedAccountSchedule(birthYear,claim,policy.assumptions,privatePolicy,(at)=>accountEarnings(index,at)):null
+    const accountBalance=schedule?schedule.balanceAtClaim:privatePolicy.enabled
       ? accountBalanceAtClaim(birthYear,claim,policy.assumptions,privatePolicy,(at,workingAge)=>{
           const personal=contributionFor(index,at,workingAge)
           return personal+personalAccountYearlyMatch(personal,at,policy.assumptions,privatePolicy)
@@ -264,7 +287,8 @@ export function scoreExampleHousehold(profile: ExampleHousehold, year: number, p
       combined,profile.legacyBenefitMultiplier)
     const scheduledReformSS=annualSocialSecurity(combined, year, age, adjustedReformFactor,
       policy.baselineMode, claim, credits, policy.benefits.socialSecurityReform)
-    const workingPersonal=age<claim ? contributionFor(index,year,age):0
+    const deposit=schedule?.deposits.find(d=>d.year===year)
+    const workingPersonal=schedule?(deposit?.privateDeposit??0):age<claim ? contributionFor(index,year,age):0
     const baselineClaim=chosen??67
     const adjustedBaselineFactor=individualLegacyFactor(workerProfiles[index]!,baselineClaim,year,
       baseline,profile.legacyBenefitMultiplier)
@@ -277,7 +301,7 @@ export function scoreExampleHousehold(profile: ExampleHousehold, year: number, p
       privateAccountAnnuity:privateAnnuity,
       publicTopup:privatePolicy.enabled?Math.max(0,scheduledReformSS-privateAnnuity):scheduledReformSS,
       annualContribution:workingPersonal,
-      governmentMatch:personalAccountYearlyMatch(workingPersonal,year,policy.assumptions,privatePolicy),
+      governmentMatch:schedule?(deposit?.match??0):personalAccountYearlyMatch(workingPersonal,year,policy.assumptions,privatePolicy),
       accountBalanceAtClaim:accountBalance,
       accountClaimYear:birthYear+claim,
       baselineMedicare: annualMedicarePayment(baseline, year, age, policy.baselineMode),
