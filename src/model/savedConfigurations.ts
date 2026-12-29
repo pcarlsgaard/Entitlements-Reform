@@ -26,6 +26,8 @@ export interface SavedConfiguration {
   name: string
   savedAt: string
   scenario: ScenarioState
+  /** True only for an older save migrated from wage-indexed reform thresholds. */
+  migratedToCpi?: true
 }
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -79,11 +81,19 @@ export function parseConfiguration(json: string): SavedConfiguration {
         scenario.policy.tax.progressiveWageBrackets === undefined)
       scenario.policy.tax.progressiveWageBrackets = null
     if(record(scenario.policy.tax)){
+      if(scenario.policy.tax.progressiveWageBracketIndexation==='averageWage'){
+        scenario.policy.tax.progressiveWageBracketIndexation='cpi'
+        raw.migratedToCpi=true
+      }
       for(const key of ['wageTaxFilingBasis','progressiveWageBracketIndexation','matchTopWageRateToBusiness'] as const)
         if(scenario.policy.tax[key]===undefined)scenario.policy.tax[key]=defaultCombinedPolicy.tax[key]
     }
     if (scenario.policy.personalAccounts === undefined) scenario.policy.personalAccounts={...defaultPersonalAccountSettings}
     if(record(scenario.policy.personalAccounts)){
+      if(scenario.policy.personalAccounts.coveredEarningsCapIndexation==='averageWage'){
+        if(scenario.policy.personalAccounts.coveredEarningsCap2026!=null)raw.migratedToCpi=true
+        scenario.policy.personalAccounts.coveredEarningsCapIndexation='cpi'
+      }
       for(const [key,value] of Object.entries(defaultPersonalAccountSettings))
         if(scenario.policy.personalAccounts[key]===undefined)scenario.policy.personalAccounts[key]=value
     }
@@ -180,7 +190,7 @@ export function parseConfiguration(json: string): SavedConfiguration {
   within(policy.personalAccounts.governmentMatchCap2026,0,25000,'annual matching cap')
   const accounts=policy.personalAccounts
   if(accounts.coveredEarningsCap2026!=null)within(accounts.coveredEarningsCap2026,0,1_000_000,'covered earnings cap')
-  oneOf(accounts.coveredEarningsCapIndexation,['averageWage','cpi'],'covered earnings cap index')
+  oneOf(accounts.coveredEarningsCapIndexation,['cpi'],'covered earnings cap index')
   oneOf(accounts.coveredEarningsBase,['cashWage','taxableCompensation'],'covered earnings base')
   if(accounts.lifetimeFundingTargetMultiple!=null)within(accounts.lifetimeFundingTargetMultiple,1,3,'lifetime funding target')
   within(accounts.lifetimeFundingTargetRealDiscountRate??.023,0,.10,'lifetime funding valuation yield')
@@ -188,7 +198,7 @@ export function parseConfiguration(json: string): SavedConfiguration {
   if(accounts.lifetimeFundingTargetAnnualReassessment!==true || accounts.excludeExcessAccountIncomeFromClawback!==true)
     throw new Error('The account model requires annual funding reassessment and retained excess private income.')
   oneOf(policy.tax.wageTaxFilingBasis,['joint','individual'],'wage tax filing basis')
-  oneOf(policy.tax.progressiveWageBracketIndexation,['averageWage','cpi'],'wage bracket index')
+  oneOf(policy.tax.progressiveWageBracketIndexation,['cpi'],'wage bracket index')
   oneOf(policy.assumptions.retirementCareerModel,['representative','synthetic'],'retirement career model')
   oneOf(policy.assumptions.flatBenefitClaimAdjustment,['actuarial','statutory'],'flat benefit claim adjustment')
   const minimum=policy.assumptions.minimumQualifyingYears??0
@@ -312,6 +322,7 @@ export function parseConfiguration(json: string): SavedConfiguration {
       typeof scenario.householdSelectedId !== 'string' ||
       !exampleHouseholds.some(item => item.id === scenario.householdSelectedId))
     throw new Error('The household selection or year is invalid.')
+  if(raw.migratedToCpi!==true)delete raw.migratedToCpi
   // Return a detached snapshot. Future versions can migrate at this boundary.
   return structuredClone(raw) as unknown as SavedConfiguration
 }

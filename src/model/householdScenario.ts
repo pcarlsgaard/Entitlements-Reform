@@ -8,7 +8,7 @@ import { universalHealthForYear } from './universalHealth'
 import { nominalGDPBillionsForYear } from './budget'
 import { individualNominalEarnings, individualScheduledSocialSecurity } from './individualEarnings'
 import type { IndividualWageScenario } from './individualEarnings'
-import { projectedTaxableMaximum,nationalAverageWageIndex } from './ssaScaledWorkers'
+import { projectedTaxableMaximum } from './ssaScaledWorkers'
 import { calculateCurrentLaw,splitTaxableCompensation } from '../tax/model/household'
 import { calculateTransferAnalysis } from '../tax/model/transfers'
 import type { TransferHouseholdInput, TransferProgramId, TransferProgramResult } from '../tax/model/types'
@@ -227,15 +227,9 @@ export function scoreExampleHousehold(profile: ExampleHousehold, year: number, p
     receives: profile.receives,
     manualAnnualBenefits: profile.manualAnnualBenefits2026,
   }
-  // Example household amounts are expressed in 2026 purchasing power.
-  // AWI-indexed tax thresholds grow by the real AWI, credits remain CPI-indexed.
-  const realAWI=nationalAverageWageIndex(year,policy.assumptions)/nationalAverageWageIndex(2026,policy.assumptions)/inflationFactor
-  const t=policy.tax
-  const householdTax=t.progressiveWageBracketIndexation==='averageWage'?{...t,
-    progressiveWageBrackets:t.progressiveWageBrackets?.map(b=>({...b,upperPerAdult:b.upperPerAdult==null?null:b.upperPerAdult*realAWI})),
-    progressiveZeroBracketPerAdult:t.progressiveZeroBracketPerAdult*realAWI,
-    progressiveIntermediateStartPerAdult:t.progressiveIntermediateStartPerAdult==null?null:t.progressiveIntermediateStartPerAdult*realAWI,
-    progressiveTopBracketPerAdult:t.progressiveTopBracketPerAdult*realAWI}:t
+  // Example household amounts use 2026 purchasing power. CPI-indexed
+  // tax thresholds and credits remain constant in these real units.
+  const householdTax=policy.tax
   const analysis = calculateTransferAnalysis(householdInput, householdTax, policy.transfers)
   const taxCashChange = policy.taxEnabled ?
     (analysis.reformRetained.annual - analysis.currentLaw.annual) * inflationFactor : 0

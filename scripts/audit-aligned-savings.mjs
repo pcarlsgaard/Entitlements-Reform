@@ -4,7 +4,7 @@ const server = await createServer({ server: { middlewareMode: true }, appType: '
 try {
   const {parseConfiguration} = await server.ssrLoadModule('/src/model/savedConfigurations.ts')
   const {scoreCombined} = await server.ssrLoadModule('/src/model/combined.ts')
-  for (const file of ['aligned-80k-425.json','aligned-80k-425-claims.json','aligned-80k-425-cpi.json','aligned-80k-425-cpi-claims.json']) {
+  for (const file of ['aligned-80k-425-cpi.json','aligned-80k-425-cpi-claims.json']) {
     const {scenario: {policy}} = parseConfiguration(readFileSync(new URL('../configurations/'+file, import.meta.url),'utf8'))
     for (const expectedRealReturn of [policy.personalAccounts.expectedRealReturn, .03]) {
       const p = {...policy,personalAccounts:{...policy.personalAccounts,expectedRealReturn}}

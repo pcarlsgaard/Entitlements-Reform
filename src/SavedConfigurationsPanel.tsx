@@ -6,6 +6,9 @@ import type { SavedConfiguration, ScenarioState } from './model/savedConfigurati
 import { listRepositoryConfigurations, loadRepositoryConfiguration, saveRepositoryConfiguration } from './model/repositoryConfigurations'
 import type { RepositoryConfiguration } from './model/repositoryConfigurations'
 
+const migrationNotice = (configuration: SavedConfiguration) => configuration.migratedToCpi
+  ? ' Older wage-indexed reform thresholds converted to CPI; projections recalculated.' : ''
+
 function download(configuration: SavedConfiguration) {
   const blob = new Blob([JSON.stringify(configuration, null, 2) + '\n'], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -68,7 +71,7 @@ export default function SavedConfigurationsPanel({ scenario, onLoad }: {
       const configuration = await loadRepositoryConfiguration(item.path, token)
       onLoad(configuration.scenario)
       setName(configuration.name)
-      setRepositoryStatus(`Loaded “${configuration.name}” from GitHub.`)
+      setRepositoryStatus(`Loaded “${configuration.name}” from GitHub.` + migrationNotice(configuration))
     } catch (error) { setRepositoryStatus(error instanceof Error ? error.message : 'Could not load from the repository.') }
     finally { setRepositoryBusy(false) }
   }
@@ -96,7 +99,7 @@ export default function SavedConfigurationsPanel({ scenario, onLoad }: {
   const load = (configuration: SavedConfiguration) => {
     onLoad(configuration.scenario)
     setName(configuration.name)
-    setStatus(`Loaded “${configuration.name}”.`)
+    setStatus(`Loaded “${configuration.name}”.` + migrationNotice(configuration))
   }
   const remove = (configuration: SavedConfiguration) => {
     if (!window.confirm(`Delete saved scenario “${configuration.name}” from this browser?`)) return
@@ -111,14 +114,14 @@ export default function SavedConfigurationsPanel({ scenario, onLoad }: {
       const stored = persist([...saved, copy])
       onLoad(copy.scenario)
       setName(copy.name)
-      if (stored) setStatus(`Imported and loaded “${copy.name}”.`)
-      else setStatus(`Loaded “${copy.name}”, but browser storage is unavailable. Export a copy to keep it.`)
+      if (stored) setStatus(`Imported and loaded “${copy.name}”.` + migrationNotice(imported))
+      else setStatus(`Loaded “${copy.name}”, but browser storage is unavailable. Export a copy to keep it.` + migrationNotice(imported))
     } catch (error) { setStatus(error instanceof Error ? error.message : 'Could not import this file.') }
     finally { if (fileInput.current) fileInput.current.value = '' }
   }
 
   return <details className="game-card game-save-panel"><summary>Save or load a configuration</summary>
-    <p>Save named scenarios in this browser or in the public GitHub repository. Loading restores policy and household inputs and recalculates scores with the current model. Older files gain projected longevity, work-credit controls, and a GDP-linked Medicare pool matching their opening per-person grant; the original file is not changed.</p>
+    <p>Save named scenarios in this browser or in the public GitHub repository. Loading restores policy and household inputs and recalculates scores with the current model. Older files gain projected longevity, work-credit controls, and a GDP-linked Medicare pool matching their opening per-person grant; the original file is not changed. Older wage-indexed reform thresholds are converted to CPI; historical current-law Social Security calculations are unchanged.</p>
     <div className="game-save-actions"><label htmlFor="scenario-name">Configuration name</label>
       <input id="scenario-name" type="text" maxLength={80} value={name} onChange={event => setName(event.target.value)} placeholder="e.g. 35% X tax + Medicare support" onKeyDown={event => { if (event.key === 'Enter') save() }} />
       <button type="button" onClick={save}>Save in browser</button>

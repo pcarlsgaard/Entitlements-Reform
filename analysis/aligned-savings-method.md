@@ -7,7 +7,7 @@ fields are selected. The healthcare claims calibration and service-based
 Medicaid offset from PR #60 are included; both earlier choices remain selectable.
 
 ## Policy and indexing
-The four saved presets use 7.5% mandatory after-tax account saving on the first
+The two active saved presets use 7.5% mandatory after-tax account saving on the first
 $80,000 of taxable compensation per worker in 2026 (maximum $6,000 per worker),
 no government match, and wage brackets of 23.05% through $80,000, 30.55% through
 $115,000, and 42.5% above $115,000. The business cash-flow tax is 42.5% too.
@@ -17,10 +17,15 @@ and contribution cap share the same indexing rule; the 7.5-point step at the
 first bracket offsets the marginal mandatory contribution ending there,
 before lifetime funding limits and credit phase-ins. Saving is not tax revenue.
 
-Both average-wage-indexed and CPI-indexed versions are included. The latter
-keeps the cap fixed in real dollars but permits real-wage bracket creep:
+Reform tax thresholds and mandatory savings caps are CPI-indexed only.
+This keeps the cap fixed in real dollars but permits real-wage bracket creep:
 it raises the tax burden as incomes grow and reduces the cap relative to wages.
-Neither is silently substituted for the other.
+Older saved wage-indexed reform thresholds migrate to CPI with an explicit load
+notice; the original JSON is not overwritten. Retired wage-indexed presets remain
+available in Git history for provenance. Current-law Social Security benefit
+and taxable-payroll calculations and AWI-based earnings histories remain intact.
+The historical no-explicit-cap account projection is retained for older saves
+only; newly enabled accounts use an explicit CPI-indexed ceiling.
 
 ## Career, entitlement and account accounting
 The full flat retirement benefit is 175% of individual FPL ($27,930 in 2026),

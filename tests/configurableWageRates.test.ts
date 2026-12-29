@@ -42,11 +42,11 @@ describe('shared flexible X-tax schedule', () => {
 
   it('indexes each threshold on the same CPI convention as original brackets', () => {
     const tax = configuredTax()
-    const priceIndexed = indexedTaxSettings(tax,1.10,'cpi')
+    const priceIndexed = indexedTaxSettings(tax,1.10)
     expect(priceIndexed.progressiveWageBrackets![0]!.upperPerAdult).toBeCloseTo(70000/1.1,8)
     expect(priceIndexed.progressiveWageBrackets!.at(-1)!.upperPerAdult).toBeNull()
-    expect(indexedTaxSettings(tax,1.10,'wageBrackets').progressiveWageBrackets)
-      .toEqual(tax.progressiveWageBrackets)
+    expect(priceIndexed.adultCredit).toBeCloseTo(tax.adultCredit/1.1,8)
+    expect(priceIndexed.childCredit).toBeCloseTo(tax.childCredit/1.1,8)
   })
 
   it('calculates both personal and employer-cost marginal rates without double-counting labor GDP', () => {

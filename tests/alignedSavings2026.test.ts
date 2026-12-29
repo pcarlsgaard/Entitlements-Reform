@@ -1,14 +1,11 @@
 import {describe,it,expect} from 'vitest'
-import saved from '../configurations/aligned-80k-425.json'
-import claims from '../configurations/aligned-80k-425-claims.json'
-import cpi from '../configurations/aligned-80k-425-cpi.json'
-import cpiClaims from '../configurations/aligned-80k-425-cpi-claims.json'
+import saved from '../configurations/aligned-80k-425-cpi.json'
+import claims from '../configurations/aligned-80k-425-cpi-claims.json'
 import {parseConfiguration} from '../src/model/savedConfigurations'
 import {calculateMacro} from '../src/tax/model/macro'
 import {calculateReformWageTax} from '../src/tax/model/household'
 import {indexedTaxSettings} from '../src/model/taxProjection'
 import {annualCoveredEarningsCap,requiredPrivateDeposit,cappedAccountSchedule,fullFundingLiability,projectAccountReform} from '../src/model/personalAccountReform'
-import {nationalAverageWageIndex} from '../src/model/ssaScaledWorkers'
 import {careerPaths,careerWeights} from '../src/model/retirementCareers'
 import {workCreditFraction,cohortWorkCreditFraction} from '../src/model/claiming'
 const config=parseConfiguration(JSON.stringify(saved))
@@ -22,13 +19,27 @@ describe('Aligned 2026 cap policy',()=>{
   expect(t.progressiveWageBrackets![0]!.upperPerAdult).toBe(s.coveredEarningsCap2026)
   expect(t.progressiveWageBrackets![1]!.rate-t.progressiveWageBrackets![0]!.rate).toBeCloseTo(.075,12)
   expect(parseConfiguration(JSON.stringify(claims)).scenario.policy.health.universalPriceCalibration).toBe('claims2026')
-  for(const alternative of [cpi,cpiClaims]){
+  for(const alternative of [saved,claims]){
     const x=parseConfiguration(JSON.stringify(alternative)).scenario.policy
     expect(x.personalAccounts.coveredEarningsCapIndexation).toBe('cpi')
     expect(x.tax.progressiveWageBracketIndexation).toBe('cpi')
   }
   const mismatched={...saved,scenario:{...saved.scenario,policy:{...saved.scenario.policy,tax:{...saved.scenario.policy.tax,rate:.45}}}}
   expect(()=>parseConfiguration(JSON.stringify(mismatched))).toThrow('Linked top wage and business tax rates must match.')
+ })
+ it('migrates previous wage-indexed files to CPI with an explicit migration notice',()=>{
+  const old=JSON.parse(JSON.stringify(saved))
+  old.scenario.policy.tax.progressiveWageBracketIndexation='averageWage'
+  old.scenario.policy.personalAccounts.coveredEarningsCapIndexation='averageWage'
+  const revised=parseConfiguration(JSON.stringify(old))
+  expect(revised.migratedToCpi).toBe(true)
+  expect(revised.scenario.policy).toEqual(p)
+  expect(parseConfiguration(JSON.stringify(saved)).migratedToCpi).toBeUndefined()
+  expect(annualCoveredEarningsCap(2070,a,revised.scenario.policy.personalAccounts)/(1+a.inflation)**44).toBeCloseTo(80000,7)
+  // No dependence on the real wage trajectory for the CPI-indexed cap.
+  expect(annualCoveredEarningsCap(2070,{...a,realWageGrowthDeviation:.02},s)).toBeCloseTo(annualCoveredEarningsCap(2070,a,s),8)
+  old.scenario.policy.tax.progressiveWageBracketIndexation='unknown'
+  expect(()=>parseConfiguration(JSON.stringify(old))).toThrow('wage bracket index is not recognized')
  })
  it('individual tax varies with earnings split; credits remain at tax-unit level',()=>{
   const one=calculateReformWageTax(150000,'married',t,150000)
@@ -44,8 +55,8 @@ describe('Aligned 2026 cap policy',()=>{
   expect(requiredPrivateDeposit(100000,2026,a,s)).toBe(6000)
   const wedge=(w:number)=>calculateReformWageTax(w,'single',t)+requiredPrivateDeposit(w,2026,a,s)
   expect(wedge(80000)-wedge(79999)).toBeCloseTo(wedge(80001)-wedge(80000),8)
-  expect(indexedTaxSettings(t,1.6).progressiveWageBrackets![0]!.upperPerAdult).toBe(80000)
-  expect(annualCoveredEarningsCap(2050,a,s)).toBeCloseTo(80000*nationalAverageWageIndex(2050,a)/nationalAverageWageIndex(2026,a),6)
+  expect(indexedTaxSettings(t,1.6).progressiveWageBrackets![0]!.upperPerAdult).toBeCloseTo(80000/1.6,8)
+  expect(annualCoveredEarningsCap(2050,a,s)).toBeCloseTo(80000*(1+a.inflation)**24,6)
  })
  it('honors end-of-year funding room; no match, no historical assets, no contribution after claim',()=>{
   const out=cappedAccountSchedule(2005,65,a,s,()=>1e6)

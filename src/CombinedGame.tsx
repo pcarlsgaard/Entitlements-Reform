@@ -329,7 +329,7 @@ export default function CombinedGame() {
               ? 'Business cash-flow rate' : 'Business and top wage rate',100,0,70,.5,'%')}
           {t.wageTaxMode === 'progressive' && <>
             <Select label="Tax schedule filing basis" value={t.wageTaxFilingBasis??'joint'} options={[{value:'joint',label:'Joint income splitting'},{value:'individual',label:'Individual worker compensation'}]} onChange={v=>setTax({wageTaxFilingBasis:v as 'joint'|'individual'})} />
-            <Select label="Wage bracket index" value={t.progressiveWageBracketIndexation??'cpi'} options={[{value:'cpi',label:'CPI'},{value:'averageWage',label:'National average wage'}]} onChange={v=>setTax({progressiveWageBracketIndexation:v as 'cpi'|'averageWage'})} />
+            <small>Wage bracket thresholds and tax credit dollar amounts are CPI indexed.</small>
             <Toggle label="Match top wage rate to DBCFT" checked={t.matchTopWageRateToBusiness??false} onChange={v=>setTax({matchTopWageRateToBusiness:v})}/>
             <WageBracketEditor tax={t} update={setTax} />
             {!t.progressiveWageBrackets && <>
@@ -462,18 +462,18 @@ export default function CombinedGame() {
         </fieldset>
         <section className="game-card"><h3>Mandatory private retirement accounts</h3>
           <Toggle label="Enable personal retirement accounts" checked={policy.personalAccounts.enabled}
-            onChange={enabled=>setPersonalAccounts({enabled})}
+            onChange={enabled=>setPersonalAccounts({enabled,...(enabled&&policy.personalAccounts.coveredEarningsCap2026==null?{coveredEarningsCap2026:80000}:{})})}
             note="Private ownership; investment income is applied first to the selected Social Security benefit. Government pays only the residual shortfall." />
           <fieldset disabled={!policy.personalAccounts.enabled}>
             <NumberField label="Required saving / covered earnings" value={Math.round(policy.personalAccounts.requiredContributionRate*10000)/100}
               min={0} max={25} step={0.25} suffix="%" onChange={n=>setPersonalAccounts({requiredContributionRate:n/100})} />
             <NumberField label="Average gross real investment return" value={Math.round(policy.personalAccounts.expectedRealReturn*10000)/100}
               min={0} max={12} step={0.25} suffix="%" onChange={n=>setPersonalAccounts({expectedRealReturn:n/100})} />
-            <Toggle label="Limit covered earnings per worker" checked={policy.personalAccounts.coveredEarningsCap2026!=null}
-              onChange={v=>setPersonalAccounts({coveredEarningsCap2026:v?80000:null})}/>
+            {policy.personalAccounts.coveredEarningsCap2026==null && <p>
+              Older save: historical covered-payroll rule. <button type="button" onClick={()=>setPersonalAccounts({coveredEarningsCap2026:80000})}>Set CPI-indexed earnings cap</button>
+            </p>}
             {policy.personalAccounts.coveredEarningsCap2026!=null && <>
-              <NumberField label="Annual earnings cap (2026 dollars)" value={policy.personalAccounts.coveredEarningsCap2026} min={0} max={1000000} step={1000} suffix="$" onChange={n=>setPersonalAccounts({coveredEarningsCap2026:n})}/>
-              <Select label="Earnings cap index" value={policy.personalAccounts.coveredEarningsCapIndexation??'averageWage'} options={[{value:'averageWage',label:'National average wage'},{value:'cpi',label:'CPI'}]} onChange={v=>setPersonalAccounts({coveredEarningsCapIndexation:v as 'averageWage'|'cpi'})}/>
+              <NumberField label="Annual earnings cap (2026 dollars, CPI indexed)" value={policy.personalAccounts.coveredEarningsCap2026} min={0} max={1000000} step={1000} suffix="$" onChange={n=>setPersonalAccounts({coveredEarningsCap2026:n})}/>
               <Select label="Covered earnings" value={policy.personalAccounts.coveredEarningsBase??'cashWage'} options={[{value:'cashWage',label:'Cash wages'},{value:'taxableCompensation',label:'Same taxable compensation as wage X-tax'}]} onChange={v=>setPersonalAccounts({coveredEarningsBase:v as 'cashWage'|'taxableCompensation'})}/>
             </>}
             <Toggle label="Stop compulsory contributions at lifetime funding target" checked={policy.personalAccounts.lifetimeFundingTargetMultiple!=null}
@@ -486,7 +486,7 @@ export default function CombinedGame() {
               value={policy.personalAccounts.governmentMatchCap2026} min={0} max={25000} step={250} suffix="$"
               onChange={n=>setPersonalAccounts({governmentMatchCap2026:n})} />
           </fieldset>
-          {policy.personalAccounts.coveredEarningsCap2026!=null && <p>Maximum required annual deposit at enactment: <strong>${(policy.personalAccounts.requiredContributionRate*policy.personalAccounts.coveredEarningsCap2026).toLocaleString()}</strong>. {t.wageTaxFilingBasis==='individual'&&t.progressiveWageBracketIndexation==='averageWage'&&t.progressiveWageBrackets?.[0]?.upperPerAdult===policy.personalAccounts.coveredEarningsCap2026&&policy.personalAccounts.coveredEarningsCapIndexation==='averageWage'?'First wage bracket and savings cap share the same wage index.':'The savings cap and first wage bracket are independently configured.'}</p>}
+          {policy.personalAccounts.coveredEarningsCap2026!=null && <p>Maximum required annual deposit at enactment: <strong>${(policy.personalAccounts.requiredContributionRate*policy.personalAccounts.coveredEarningsCap2026).toLocaleString()}</strong>. {t.wageTaxFilingBasis==='individual'&&t.progressiveWageBrackets?.[0]?.upperPerAdult===policy.personalAccounts.coveredEarningsCap2026?'First wage bracket and savings cap remain aligned under CPI indexing.':'Both thresholds are CPI indexed; their starting amounts are independently configured.'}</p>}
           {score.accountsByYear.get(2095)?.noTopupShare!==undefined&&<p>2095: <strong>{pct(score.accountsByYear.get(2095)!.noTopupShare!,1)}</strong> of eligible retirees need no public top-up; annual residual public benefits {USD}{realBillions(score.accountsByYear.get(2095)!.federalTopupsBillions,2095).toFixed(0)}B in 2026 dollars.</p>}
           <small>Legacy default: 6.5% mandatory saving, 4% gross real return, and no federal match.
             Capped accounts use 320 synthetic wage/working-career paths with no pre-enactment assets and no inferred historical account balances; the funding threshold is re-tested each year, and savings resume if underfunded. The cross-sectional consumption audit applies the earnings cap but cannot infer existing balances. Household example earnings omit unobserved employer health/pension benefits.

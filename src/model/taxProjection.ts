@@ -4,22 +4,17 @@ import { eligiblePopulationMillions } from './demographics'
 import { ssaRealCoveredWageGrowth } from '../data/trustees2026'
 import type { ModelAssumptions } from './types'
 
-export type TaxIndexingMode = 'cpi' | 'wageBrackets' | 'wageCredits' | 'wageBoth'
-
 /**
  * Re-express indexed dollar thresholds in the fixed microdata's wage units.
- * CPI-indexed parameters shrink relative to real wages; wage-indexed parameters
- * remain fixed relative to the modeled wage distribution.
+ * All reform tax dollar parameters are CPI indexed, so they shrink relative
+ * to real wages. The underlying wage distribution still grows in real terms.
  */
 export function indexedTaxSettings(
   tax: ReformSettings,
   realWageFactor: number,
-  indexingMode: TaxIndexingMode = 'cpi',
 ): ReformSettings {
-  const wageIndexBrackets = tax.progressiveWageBracketIndexation === 'averageWage' || indexingMode === 'wageBrackets' || indexingMode === 'wageBoth'
-  const wageIndexCredits = indexingMode === 'wageCredits' || indexingMode === 'wageBoth'
-  const bracketDollar = (value: number) => value / (wageIndexBrackets ? 1 : realWageFactor)
-  const creditDollar = (value: number) => value / (wageIndexCredits ? 1 : realWageFactor)
+  const bracketDollar = (value: number) => value / realWageFactor
+  const creditDollar = bracketDollar
   return { ...tax,
     progressiveWageBrackets: tax.progressiveWageBrackets?.map(band => ({
       ...band,
@@ -61,16 +56,14 @@ export function taxRevenueChangePath(
   tax: ReformSettings,
   a: ModelAssumptions,
   insuranceCost: number,
-  indexingMode: TaxIndexingMode = 'cpi',
 ): Map<number, number> {
   const result = new Map<number, number>()
-  const wageIndexCredits = indexingMode === 'wageCredits' || indexingMode === 'wageBoth'
   for (let year = a.reformYear; year <= a.endYear; year++) {
     const wageFactor = realWageGrowthFactor(year, a)
     const perCapitaGDPFactor = realGDPPerCapitaGrowthFactor(year, a)
     const score = calculateMacro(
-      indexedTaxSettings(tax, wageFactor, indexingMode),
-      { insuranceCreditCost: insuranceCost / (wageIndexCredits ? 1 : wageFactor) },
+      indexedTaxSettings(tax, wageFactor),
+      { insuranceCreditCost: insuranceCost / wageFactor },
     )
     const creditScaleToGDP = wageFactor / perCapitaGDPFactor
     const adjustedCreditCost = (
