@@ -48,7 +48,8 @@ export interface ReformSettings {
   wageTaxMode: WageTaxMode;
   /** Joint income splitting by default; individual uses each worker's taxable compensation. */
   wageTaxFilingBasis?: 'joint' | 'individual';
-  progressiveWageBracketIndexation?: 'cpi' | 'averageWage';
+  /** Reform dollar thresholds are always CPI-indexed. */
+  progressiveWageBracketIndexation?: 'cpi';
   matchTopWageRateToBusiness?: boolean;
   /** Configurable 3-5 statutory wage rates; null retains the original progressive schedule. */
   progressiveWageBrackets?: WageBracket[] | null;

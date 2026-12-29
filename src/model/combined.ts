@@ -1,7 +1,6 @@
 import { retainedMedicaidBillions } from './budget'
 import { currentLawRevenueGDP, replacedRevenueDriftGDP } from './revenueBaseline'
 import { taxRevenueChangePath, realGDPPerCapitaGrowthFactor } from './taxProjection'
-import type { TaxIndexingMode } from './taxProjection'
 import { calculateMacro, defaultSettings } from '../tax/model/macro'
 import { calculateHousehold } from '../tax/model/household'
 import { calculateLaborResponse } from '../tax/model/laborResponse'
@@ -132,7 +131,7 @@ const householdExamples: { label: string; input: HouseholdInput }[] = [
   { label: 'Family · $100k + 2 children', input: { filingStatus: 'married', cashWage: 65_000, secondaryCashWage: 35_000, children: 2 } },
 ];
 
-export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexingMode = 'cpi') {
+export function scoreCombined(policy: CombinedPolicy) {
   const universalActive = policy.taxEnabled && policy.health.pathway === 'advantageForAll'
   // A universal all-age pathway replaces, rather than stacks on top of, the
   // cohort Medicare benefit. The user may retain old settings for switching back.
@@ -181,7 +180,7 @@ export function scoreCombined(policy: CombinedPolicy, taxIndexingMode: TaxIndexi
   const netTaxRevenueChangeGDP = policy.taxEnabled
     ? (tax.netRevenue - tax.targetRevenue) / tax.gdp : 0
   const annualTaxDelta = policy.taxEnabled
-    ? taxRevenueChangePath(policy.tax, assumptions, universalActive ? 0 : health.totalHealthCreditCostBillions, taxIndexingMode) : new Map<number, number>()
+    ? taxRevenueChangePath(policy.tax, assumptions, universalActive ? 0 : health.totalHealthCreditCostBillions) : new Map<number, number>()
   const revenueDelta = (year: number) => policy.taxEnabled ?
     (annualTaxDelta.get(year) ?? 0) - replacedRevenueDriftGDP(year, policy.tax) : 0
   const outlaySavingsGDP = policy.taxEnabled

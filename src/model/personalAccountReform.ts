@@ -26,9 +26,9 @@ export interface PersonalAccountSettings {
   expectedRealReturn: number
   /** Federal 1:1 match up to this many 2026 dollars per worker per year. Zero disables the match. */
   governmentMatchCap2026: number
-  /** Optional wage-indexed earnings ceiling; null retains the historical account rule. */
+  /** CPI-indexed earnings ceiling; null retains the historical payroll-based model for old saves. */
   coveredEarningsCap2026?:number|null
-  coveredEarningsCapIndexation?:'averageWage'|'cpi'
+  coveredEarningsCapIndexation?:'cpi'
   coveredEarningsBase?:'cashWage'|'taxableCompensation'
   lifetimeFundingTargetMultiple?:number|null
   lifetimeFundingTargetRealDiscountRate?:number
@@ -39,7 +39,7 @@ export interface PersonalAccountSettings {
 
 export const defaultPersonalAccountSettings: PersonalAccountSettings = {
   enabled: false, requiredContributionRate: .065, expectedRealReturn: .04, governmentMatchCap2026: 0,
-  coveredEarningsCap2026:null,coveredEarningsCapIndexation:'averageWage',coveredEarningsBase:'cashWage',
+  coveredEarningsCap2026:null,coveredEarningsCapIndexation:'cpi',coveredEarningsBase:'cashWage',
   lifetimeFundingTargetMultiple:null,lifetimeFundingTargetRealDiscountRate:.023,
   lifetimeFundingTargetBenefitBasis:'fullGuaranteedBenefitAtClaimAge',
   lifetimeFundingTargetAnnualReassessment:true,excludeExcessAccountIncomeFromClawback:true,
@@ -113,8 +113,7 @@ export function usesCappedCareerAccounts(p:PersonalAccountSettings):boolean{
 }
 export function annualCoveredEarningsCap(year:number,a:ModelAssumptions,p:PersonalAccountSettings):number{
   if(p.coveredEarningsCap2026==null)return projectedTaxableMaximum(year,a)
-  const index=p.coveredEarningsCapIndexation==='cpi'?(1+a.inflation)**(year-a.reformYear)
-    :nationalAverageWageIndex(year,a)/nationalAverageWageIndex(a.reformYear,a)
+  const index=(1+a.inflation)**(year-a.reformYear)
   return Math.max(0,p.coveredEarningsCap2026*index)
 }
 export function requiredPrivateDeposit(earnings:number,year:number,a:ModelAssumptions,p:PersonalAccountSettings):number{
@@ -154,9 +153,9 @@ export function cappedAccountSchedule(birthYear:number,claimAge:number,a:ModelAs
 }
 
 /** New policy path: sampled non-continuous careers, separately owned accounts,
- * wage-indexed comprehensive earnings cap and annual funding-target check.
- * Reconcile opening cash wages to BEA aggregate and use the same annual AWI
- * as the wage bracket thresholds. Retain the native cohort benefit blend. */
+ * CPI-indexed comprehensive earnings cap and annual funding-target check.
+ * Reconcile opening cash wages to BEA aggregate, project earnings with AWI,
+ * and keep the cap constant in real dollars, like the wage bracket thresholds. Retain the native cohort benefit blend. */
 function projectCappedCareerAccounts(a:ModelAssumptions,p:PersonalAccountSettings,mode:CurrentLawBaselineMode,tax?:ReformSettings):PersonalAccountReformYear[]{
   a={...a,retirementCareerModel:'synthetic'}
   const weights=careerWeights(a.averageWorkingYears)
